@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { JwtPayload as TokenPayload } from '../lib/auth.js';
 import { hasAnyRole, hasRole } from '../lib/auth.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../lib/errors.js';
+import { getDropoutProgramId } from './swayamService.js';
 
 const phone10Digit = z
   .string()
@@ -159,8 +160,13 @@ export const getAllStudents = async (user: TokenPayload, {   page = 1, limit = 5
     coordinatorProgramId = swayamProgram?.id;
   }
 
+  // Students moved to the Dropout list are not class students: leave them
+  // out of the normal list (they still show when the Dropout program is picked).
+  const hideDropoutId = programFilter || coordinatorProgramId ? undefined : await getDropoutProgramId();
+
   // Build the base 'where' using the scope helper
   const where = scopedWhere(user, {
+    ...(hideDropoutId ? { programId: { not: hideDropoutId } } : {}),
     isActive: isActive !== undefined ? isActive : true,
     // Teachers see only the students they registered ("my students").
     ...(hasRole(user, 'teacher') ? { createdById: user.userId } : {}),

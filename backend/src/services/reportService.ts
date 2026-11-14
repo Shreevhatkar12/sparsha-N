@@ -3,7 +3,7 @@ import prisma from '../lib/prisma.js';
 import type { JwtPayload } from '../lib/auth.js';
 import { hasAnyRole } from '../lib/auth.js';
 import { ForbiddenError } from '../lib/errors.js';
-import { getSwayamDashboardCounts } from './swayamService.js';
+import { getSwayamDashboardCounts, getDropoutProgramId } from './swayamService.js';
 
 // Helper to apply center scope safely
 function getCenterScope(user: JwtPayload) {
@@ -727,6 +727,7 @@ export async function getFilteredStudents(user: JwtPayload, query: any) {
     isActive: true
   };
   if (programId) whereStudent.programId = programId as string;
+  else whereStudent.programId = { not: await getDropoutProgramId() };
   if (gender) whereStudent.gender = gender as any;
 
   if (ageMin || ageMax) {
@@ -908,7 +909,7 @@ export async function getTeacherDashboard(user: JwtPayload, query: any) {
 
   // ---- all my students (single fetch, filter in memory) --------------
   const allMine = await prisma.student.findMany({
-    where: { isActive: true, createdById: userId },
+    where: { isActive: true, createdById: userId, programId: { not: await getDropoutProgramId() } },
     select: {
       id: true,
       gender: true,
@@ -1293,6 +1294,7 @@ export async function getAdminAnalytics(user: JwtPayload, query: any) {
   const studentWhere: Prisma.StudentWhereInput = { isActive: true };
   if (centerIn) studentWhere.centerId = { in: centerIn };
   if (fPrograms.length) studentWhere.programId = { in: fPrograms };
+  else studentWhere.programId = { not: await getDropoutProgramId() };
   if (fStandards.length) studentWhere.standard = { in: fStandards };
   if (fTeachers.length) studentWhere.createdById = { in: fTeachers };
 

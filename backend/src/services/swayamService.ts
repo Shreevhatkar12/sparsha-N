@@ -1188,3 +1188,6 @@ export async function declineDropoutRequest(_user: JwtPayload, studentId: string
   });
   return { id: studentId };
 }
+
+// Used by class rosters / counts to leave out students moved to the Dropout list.
+export const getDropoutProgramId = async (): Promise<string> => (await resolveDropoutProgram()).id;

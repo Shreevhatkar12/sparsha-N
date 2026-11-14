@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import type { JwtPayload } from '../lib/auth.js';
 import prisma from '../lib/prisma.js';
 import { AppError, NotFoundError } from '../lib/errors.js';
+import { getDropoutProgramId } from './swayamService.js';
 
 function activeAssignmentWhere(userId?: string) {
   return {
@@ -75,15 +76,16 @@ export async function getCenterDetails(user: JwtPayload, centerId: string) {
     .map((a) => a.user);
 
   // 4. Fetch students enrolled in this center
+  const notDropout = { not: await getDropoutProgramId() };
   const students = await prisma.student.findMany({
-    where: { centerId, isActive: true },
+    where: { centerId, isActive: true, programId: notDropout },
     select: { id: true, fullName: true, rollNumber: true, programId: true, createdById: true },
     orderBy: { fullName: 'asc' },
     take: 200,
   });
 
   const studentCount = await prisma.student.count({
-    where: { centerId, isActive: true },
+    where: { centerId, isActive: true, programId: notDropout },
   });
 
   return {
