@@ -15,6 +15,7 @@ import {
   updateUserController,
   updateUserCentersController,
 } from '../controllers/userController.js';
+import { previewTransferController, transferStudentsController } from '../controllers/teacherTransferController.js';
 
 const userRoutes = Router();
 
@@ -27,6 +28,10 @@ userRoutes.get("/me/centers", myCentersController);
 // 3. User Management - Restricted to Admins
 userRoutes.use(requirePermission(PERMISSIONS.MANAGE_USERS));
 //userRoutes.use(requireCenterAccess());
+
+// Move a leaving teacher's students to a new teacher (admins only)
+userRoutes.post("/transfer-students/preview", previewTransferController);
+userRoutes.post("/transfer-students", transferStudentsController);
 
 userRoutes.get("/", listUsersController);
 userRoutes.get("/:userId", getUserController);

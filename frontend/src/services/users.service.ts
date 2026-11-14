@@ -82,4 +82,21 @@ export const deleteUser = (userId: string) =>
 // history already tied to this userId (attendance, activities, etc.) is
 // left untouched.
 export const reassignUser = (userId: string, payload: ReassignUserPayload) =>
-  api.post<UserAdminItem>(`/users/${userId}/reassign`, payload).then((r) => r.data);
+  api.post<UserAdminItem>(`/users/${userId}/reassign`, payload).then((r) => r.data);
+
+// ─────────── Move a teacher's students to a new teacher ───────────
+export type TransferPayload = {
+  fromTeacherId: string;
+  toTeacherId?: string;
+  centerId?: string;
+  programId?: string;
+  standard?: string;
+};
+export type TransferPreview = {
+  count: number;
+  sample: Array<{ name: string; standard: string; center: string; program: string }>;
+};
+export const previewStudentTransfer = (payload: TransferPayload) =>
+  api.post<TransferPreview>('/users/transfer-students/preview', payload).then((r) => r.data);
+export const transferStudents = (payload: TransferPayload) =>
+  api.post<{ moved: number; from: string; to: string }>('/users/transfer-students', payload).then((r) => r.data);

@@ -27,6 +27,7 @@ export type TransferStatus = 'active' | 'pending_transfer' | 'transferred';
 
 export interface Student {
   id: string;
+  previousTeacher?: { name: string; date: string } | null;
   centerId: string;
   programId: string;
   createdById?: string;

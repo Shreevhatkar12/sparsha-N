@@ -25,6 +25,7 @@ import { listCenters } from '../services/centers.service';
 import { listPrograms } from '../services/centers.service';
 import type { UserRole } from '../types';
 import { Building2, X, Check, Trash2, Plus } from 'lucide-react';
+import { TransferStudentsModal } from '../components/users/TransferStudentsModal';
 
 type UserWithCenters = UserAdminItem & {
   centerAssignments?: Array<{
@@ -108,6 +109,7 @@ export const UsersAdmin: React.FC = () => {
   const [deleting, setDeleting] = useState(false);
 
   // Reassign (reuse an inactive volunteer ID for a new person)
+  const [transferFrom, setTransferFrom] = useState<UserWithCenters | null>(null);
   const [reassignTarget, setReassignTarget] = useState<UserWithCenters | null>(null);
   const [reassignFullName, setReassignFullName] = useState('');
   const [reassignPhone, setReassignPhone] = useState('');
@@ -425,6 +427,11 @@ export const UsersAdmin: React.FC = () => {
             <Building2 size={14} className="mr-1" />
             Centers
           </Button>
+          {(u.role === 'teacher' || u.roles?.includes('teacher')) && (
+            <Button variant="secondary" size="sm" onClick={() => setTransferFrom(u)} title="Move this teacher's students to a new teacher">
+              Transfer Students
+            </Button>
+          )}
           <Button variant="secondary" size="sm" onClick={() => void handleResetPassword(u.id)}>
             Reset Password
           </Button>
@@ -810,6 +817,18 @@ export const UsersAdmin: React.FC = () => {
           />
         )}
       </Card>
+      {transferFrom && (
+        <TransferStudentsModal
+          from={{ id: transferFrom.id, name: transferFrom.fullName }}
+          teachers={rows
+            .filter((r) => r.isActive && (r.role === 'teacher' || r.roles?.includes('teacher')))
+            .map((r) => ({ id: r.id, name: r.fullName }))}
+          centers={centers}
+          programs={programs}
+          onClose={() => setTransferFrom(null)}
+          onDone={() => void loadData()}
+        />
+      )}
     </PageWrapper>
   );
 };

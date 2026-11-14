@@ -18,7 +18,7 @@ import { listCenters, listPrograms } from '../services/centers.service';
 import { listUsers, type UserAdminItem } from '../services/users.service';
 import type { Student, CenterSummary, ProgramSummary } from '../types';
 
-type Row = Student & { _programName: string; _centerName: string; _addedBy: string };
+type Row = Student & { _programName: string; _centerName: string; _addedBy: string; _prevTeacher: string };
 
 const STANDARD_OPTIONS = ['All', 'KG', 'Sr KG', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th'];
 
@@ -131,6 +131,9 @@ export const StudentList: React.FC = () => {
           _programName: s.program?.name ?? s.programId,
           _centerName: s.center?.name ?? s.centerId,
           _addedBy: s.createdByUser?.fullName ?? '—',
+          _prevTeacher: s.previousTeacher
+            ? `${s.previousTeacher.name} (till ${new Date(s.previousTeacher.date).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })})`
+            : '',
         })),
       );
     } catch {
@@ -158,6 +161,9 @@ export const StudentList: React.FC = () => {
           _programName: s.program?.name ?? s.programId,
           _centerName: s.center?.name ?? s.centerId,
           _addedBy: s.createdByUser?.fullName ?? '—',
+          _prevTeacher: s.previousTeacher
+            ? `${s.previousTeacher.name} (till ${new Date(s.previousTeacher.date).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })})`
+            : '',
         }))
       );
     } catch {
@@ -341,6 +347,11 @@ export const StudentList: React.FC = () => {
       header: 'Added By',
       className: 'hidden lg:table-cell',
       accessor: (s: Row) => s._addedBy,
+    }, {
+      id: '_prevTeacher' as const,
+      header: 'Previous Teacher',
+      className: 'hidden lg:table-cell',
+      accessor: (s: Row) => s._prevTeacher || '—',
     }] : []),
     {
       id: 'isActive',

@@ -1,3 +1,4 @@
+import { withPreviousTeacher } from './teacherTransferService.js';
 import prisma from "../lib/prisma.js";
 import { writeSheet, appendToSheet, readColumnA, isBackupConfigured, getSheetUrl } from "../lib/googleSheets.js";
 
@@ -131,17 +132,18 @@ async function syncStudents() {
 
   const cap = (g: unknown) => (g ? String(g).charAt(0).toUpperCase() + String(g).slice(1) : "");
 
+  const withPrev = await withPreviousTeacher(students);
   await writeSheet(
     "1. Students",
     [
       "Student ID", "Full Name", "Gender", "Standard", "Center", "Program", "Academic Year",
-      "Added By", "Guardian Name", "Guardian Phone", "Enrollment Date", "Active",
+      "Added By", "Previous Teacher", "Guardian Name", "Guardian Phone", "Enrollment Date", "Active",
       "Baseline Date", "Baseline English", "Baseline Maths", "Baseline EVS/Science", "Baseline Other Subjects", "Baseline Avg",
       "Endline Date", "Endline English", "Endline Maths", "Endline EVS/Science", "Endline Other Subjects", "Endline Avg",
       "AIP Baseline Date", "AIP Baseline (subject-wise)", "AIP Baseline Avg",
       "AIP Endline Date", "AIP Endline (subject-wise)", "AIP Endline Avg",
     ],
-    students.map((s) => {
+    withPrev.map((s) => {
       const baseline = perSubject(s.examScores, (t) => /baseline/i.test(t) && !/aip/i.test(t));
       const endline = perSubject(s.examScores, (t) => /endline/i.test(t) && !/aip/i.test(t));
       const aipBaseline = aipBreakdown(s.examScores, (t) => /aip/i.test(t) && /baseline/i.test(t));
@@ -155,6 +157,7 @@ async function syncStudents() {
         s.program?.name || "",
         academicYearLabel(s.enrollmentDate || s.createdAt),
         s.createdByUser?.fullName || "",
+        s.previousTeacher?.name || "",
         s.guardianName || "",
         s.guardianPhone || "",
         d(s.enrollmentDate),

@@ -4,6 +4,7 @@ import type { JwtPayload as TokenPayload } from '../lib/auth.js';
 import { hasAnyRole, hasRole } from '../lib/auth.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../lib/errors.js';
 import { getDropoutProgramId } from './swayamService.js';
+import { withPreviousTeacher } from './teacherTransferService.js';
 
 const phone10Digit = z
   .string()
@@ -204,7 +205,7 @@ export const getAllStudents = async (user: TokenPayload, {   page = 1, limit = 5
     });
     const total = all.length;
     const students = all.slice(skip, skip + safeLimit);
-    return { students, total, page: currentPage, totalPages: Math.ceil(total / safeLimit) };
+    return { students: await withPreviousTeacher(students), total, page: currentPage, totalPages: Math.ceil(total / safeLimit) };
   }
 
   // Roll-number sort must be numeric-aware ("2" before "10") → sort in memory.
@@ -225,7 +226,7 @@ export const getAllStudents = async (user: TokenPayload, {   page = 1, limit = 5
     if (sortOrder === 'roll_desc') all.reverse();
     const total = all.length;
     const students = all.slice(skip, skip + safeLimit);
-    return { students, total, page: currentPage, totalPages: Math.ceil(total / safeLimit) };
+    return { students: await withPreviousTeacher(students), total, page: currentPage, totalPages: Math.ceil(total / safeLimit) };
   }
 
   // SQL-level sorting for every other mode
@@ -246,7 +247,7 @@ export const getAllStudents = async (user: TokenPayload, {   page = 1, limit = 5
     prisma.student.count({ where }),
   ]);
 
-  return { students, total, page: currentPage, totalPages: Math.ceil(total / safeLimit) };
+  return { students: await withPreviousTeacher(students), total, page: currentPage, totalPages: Math.ceil(total / safeLimit) };
 };
 
 export const getStudentById = async (user: TokenPayload, id: string) => {
