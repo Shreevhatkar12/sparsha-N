@@ -130,7 +130,7 @@ const ReportCard: React.FC<{ audience: 'student' | 'parent' }> = ({ audience }) 
               <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: AXIS }} tickLine={false} axisLine={false} />
               {isParent ? (
                 <>
-                  <Tooltip cursor={{ fill: '#f6f8fa' }} formatter={(v: number) => [v, 'Present']} />
+                  <Tooltip cursor={{ fill: '#f6f8fa' }} formatter={(v) => [String(v ?? 0), 'Present']} />
                   <Bar dataKey="present" name="Present" fill="#a855f7" radius={[4, 4, 0, 0]} barSize={36}>
                     <LabelList dataKey="present" position="top" fontSize={11} fill={AXIS} />
                   </Bar>
