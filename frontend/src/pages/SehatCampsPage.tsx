@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageWrapper } from '../components/layout/PageWrapper';
+import { HealthCampReport } from '../components/dashboard/HealthCampReport';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
@@ -64,6 +65,7 @@ const ynSelect = (
 
 export const SehatCampsPage: React.FC = () => {
   const [mode, setMode] = useState<ViewMode>('list');
+  const [showReport, setShowReport] = useState(false);
   const [camps, setCamps] = useState<SehatCamp[]>([]);
   const [counts, setCounts] = useState<SehatCounts | null>(null);
   const [centers, setCenters] = useState<CenterSummary[]>([]);
@@ -378,8 +380,31 @@ export const SehatCampsPage: React.FC = () => {
       </PageWrapper>
     );
 
+  if (showReport)
+    return (
+      <PageWrapper
+        title="Health Camp Report"
+        actions={
+          <Button type="button" variant="secondary" onClick={() => setShowReport(false)}>
+            ← Back
+          </Button>
+        }
+      >
+        <HealthCampReport />
+      </PageWrapper>
+    );
+
   return (
-    <PageWrapper title="Sehat — Health Camps">
+    <PageWrapper
+      title="Sehat — Health Camps"
+      actions={
+        mode === 'list' ? (
+          <Button type="button" variant="secondary" onClick={() => setShowReport(true)}>
+            Health Camp Report
+          </Button>
+        ) : undefined
+      }
+    >
       {error && (
         <div className="mb-4">
           <ErrorMessage message={error} />

@@ -23,6 +23,7 @@ import swayamRoutes from './routes/swayamRoutes.js';
 import digitalRoutes from './routes/digitalRoutes.js';
 import sehatRoutes from './routes/sehatRoutes.js';
 import backupRoutes from './routes/backupRoutes.js';
+import healthCampReportRoutes from './routes/healthCampReportRoutes.js';
 
 import path from "path";
 import { fileURLToPath } from "url";
@@ -79,6 +80,7 @@ app.use("/api/kobo", koboRoutes);
 app.use("/api/swayam", swayamRoutes);
 app.use("/api/digital", digitalRoutes);
 app.use("/api/sehat", sehatRoutes);
+app.use("/api/health-camp-report", healthCampReportRoutes);
 app.use("/api/backup", backupRoutes);
 
 // Resolve __dirname in ES modules

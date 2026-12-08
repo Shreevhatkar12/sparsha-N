@@ -3,6 +3,7 @@ import { Sparkles } from "lucide-react";
 import { AipTopicWheel } from "./AipTopicWheel";
 import { AipImpactChart } from "./AipImpactChart";
 import { AipParticipation } from "./AipParticipation";
+import { HealthCampReport } from "./HealthCampReport";
 import type { PeriodValue } from "./PeriodFilter";
 
 export const HolisticDevelopment: React.FC<{ periodVal: PeriodValue; centerId?: string }> = ({ periodVal, centerId }) => {
@@ -18,6 +19,9 @@ export const HolisticDevelopment: React.FC<{ periodVal: PeriodValue; centerId?: 
       </div>
       <div className="mt-6">
         <AipParticipation periodVal={periodVal} centerId={centerId} />
+      </div>
+      <div className="mt-6">
+        <HealthCampReport />
       </div>
     </div>
   );

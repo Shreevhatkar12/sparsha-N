@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip, Cell, LabelList } from "recharts";
 import { Card } from "../ui/Card";
 import { LoadingSpinner } from "../ui/LoadingSpinner";
@@ -16,6 +17,7 @@ export const AipParticipation: React.FC<{ periodVal: PeriodValue; centerId?: str
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<"graph" | "table">("graph");
+  const [expanded, setExpanded] = useState(true);
 
   useEffect(() => {
     let alive = true;
@@ -76,12 +78,25 @@ export const AipParticipation: React.FC<{ periodVal: PeriodValue; centerId?: str
             Students who attended the AIP Endline &middot; topic wise (12 topics), by standard
           </p>
         </div>
-        <div className="inline-flex rounded-lg overflow-hidden border border-neutral-200 shrink-0">
-          <button type="button" className={tabCls(view === "graph")} onClick={() => setView("graph")}>Graph</button>
-          <button type="button" className={tabCls(view === "table")} onClick={() => setView("table")}>Table</button>
+        <div className="flex items-center gap-2 shrink-0">
+          {expanded && (
+            <div className="inline-flex rounded-lg overflow-hidden border border-neutral-200">
+              <button type="button" className={tabCls(view === "graph")} onClick={() => setView("graph")}>Graph</button>
+              <button type="button" className={tabCls(view === "table")} onClick={() => setView("table")}>Table</button>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
+            className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 py-1 text-xs font-bold text-neutral-600 hover:bg-neutral-50"
+          >
+            {expanded ? <><ChevronUp size={14} /> Collapse</> : <><ChevronDown size={14} /> Expand</>}
+          </button>
         </div>
       </div>
 
+      {expanded && (<>
       {view === "graph" ? (
         <div style={{ width: "100%", height: chartData.length * 30 + 40 }} className="mt-3">
           <ResponsiveContainer>
@@ -161,6 +176,7 @@ export const AipParticipation: React.FC<{ periodVal: PeriodValue; centerId?: str
           Not matched to any topic: {data.unmatched.map((u) => `${u.name} - ${u.count}`).join(", ")}
         </p>
       )}
+      </>)}
     </Card>
   );
 };

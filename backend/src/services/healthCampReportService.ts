@@ -1,0 +1,161 @@
+// Quarterly (students) / half-yearly (parents) health-camp report.
+// Academic year runs June -> May:
+//   Students: Q1 Jun-Aug, Q2 Sep-Nov, Q3 Dec-Feb, Q4 Mar-May
+//   Parents : H1 Jun-Nov, H2 Dec-May
+// A camp's period comes from its camp date. "Present" = a record that is
+// not marked absent. Std / gender / center / program filters are applied
+// to the student (for parent camps: the child the parent is linked to).
+import prisma from '../lib/prisma.js';
+
+const TEMPLATE = 'Sehat Health Camps';
+
+const asObj = (v: unknown): Record<string, unknown> =>
+  v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+
+function academicStartYear(d: Date) {
+  return d.getUTCMonth() + 1 >= 6 ? d.getUTCFullYear() : d.getUTCFullYear() - 1;
+}
+function quarterOf(d: Date) {
+  const m = d.getUTCMonth() + 1;
+  if (m >= 6 && m <= 8) return 1;
+  if (m >= 9 && m <= 11) return 2;
+  if (m === 12 || m <= 2) return 3;
+  return 4;
+}
+const halfOf = (d: Date) => {
+  const m = d.getUTCMonth() + 1;
+  return m >= 6 && m <= 11 ? 1 : 2;
+};
+
+// Program colour groups used by the report graph.
+type Grp = 'shiksha' | 'sanskar' | 'swayam' | 'other';
+const GROUPS: Grp[] = ['shiksha', 'sanskar', 'swayam', 'other'];
+function groupOf(name?: string | null): Grp {
+  const n = (name || '').toLowerCase();
+  if (n.includes('shiksha')) return 'shiksha';
+  if (n.includes('sanskar')) return 'sanskar';
+  if (n.includes('swayam')) return 'swayam'; // Swayam + Swayam 2
+  return 'other';
+}
+const emptyGrp = (): Record<Grp, number> => ({ shiksha: 0, sanskar: 0, swayam: 0, other: 0 });
+
+const Q_LABELS: Record<number, string> = {
+  1: 'Quarter 1 (Jun–Aug)',
+  2: 'Quarter 2 (Sep–Nov)',
+  3: 'Quarter 3 (Dec–Feb)',
+  4: 'Quarter 4 (Mar–May)',
+};
+const H_LABELS: Record<number, string> = {
+  1: 'Health Camp 1 (Jun–Nov)',
+  2: 'Health Camp 2 (Dec–May)',
+};
+
+export async function getHealthCampReport(query: Record<string, unknown>) {
+  const audience = query.audience === 'parent' ? 'parent' : 'student';
+  const now = new Date();
+  const defaultYear = academicStartYear(now);
+  const year = /^\d{4}$/.test(String(query.year ?? '')) ? Number(query.year) : defaultYear;
+  const periodRaw = Number(query.period); // quarter (1-4) or half (1-2); empty = all
+  const fCenter = String(query.centerId ?? '') || undefined;
+  const fProgram = String(query.programId ?? '') || undefined;
+  const fStd = String(query.standard ?? '').trim() || undefined;
+  const fGender = ['male', 'female', 'other'].includes(String(query.gender)) ? String(query.gender) : undefined;
+
+  const tpl = await prisma.formTemplate.findFirst({ where: { name: TEMPLATE } });
+  const subs = tpl
+    ? await prisma.formSubmission.findMany({ where: { templateId: tpl.id }, select: { id: true, data: true } })
+    : [];
+
+  type Camp = { date: Date; records: Record<string, unknown> };
+  const camps: Camp[] = [];
+  const years = new Set<number>([defaultYear]);
+  for (const s of subs) {
+    const d = asObj(s.data);
+    if (d.sehatCamp !== true || String(d.audience ?? 'student') !== audience) continue;
+    const date = new Date(String(d.date ?? ''));
+    if (Number.isNaN(date.getTime())) continue;
+    years.add(academicStartYear(date));
+    if (academicStartYear(date) !== year) continue;
+    camps.push({ date, records: asObj(d.records) });
+  }
+
+  const ids = Array.from(new Set(camps.flatMap((c) => Object.keys(c.records))));
+  const students = ids.length
+    ? await prisma.student.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, standard: true, gender: true, centerId: true, programId: true, center: { select: { name: true } }, program: { select: { name: true } } },
+      })
+    : [];
+  const stMap = new Map(students.map((s) => [s.id, s] as const));
+
+  const bucketOf = (d: Date) => (audience === 'parent' ? halfOf(d) : quarterOf(d));
+  const labels = audience === 'parent' ? H_LABELS : Q_LABELS;
+  const keys = audience === 'parent' ? [1, 2] : [1, 2, 3, 4];
+
+  const bucketPresent = new Map<number, number>(keys.map((k) => [k, 0]));
+  const bucketCamps = new Map<number, number>(keys.map((k) => [k, 0]));
+  const bucketGrp = new Map<number, Record<Grp, number>>(keys.map((k) => [k, emptyGrp()]));
+  const centerPresent = new Map<string, number>();
+  const centerGrp = new Map<string, Record<Grp, number>>();
+
+  for (const c of camps) {
+    const b = bucketOf(c.date);
+    let campCounted = false;
+    for (const [sid, rec] of Object.entries(c.records)) {
+      if (asObj(rec).absent === true) continue;
+      const st = stMap.get(sid);
+      if (!st) continue;
+      if (fCenter && st.centerId !== fCenter) continue;
+      if (fProgram && st.programId !== fProgram) continue;
+      if (fStd && (st.standard || '').trim() !== fStd) continue;
+      if (fGender && st.gender !== fGender) continue;
+      campCounted = true;
+      const g = groupOf(st.program?.name);
+      bucketPresent.set(b, (bucketPresent.get(b) || 0) + 1);
+      bucketGrp.get(b)![g] += 1;
+      if (periodRaw === b) {
+        const name = st.center?.name || 'Unknown center';
+        centerPresent.set(name, (centerPresent.get(name) || 0) + 1);
+        if (!centerGrp.has(name)) centerGrp.set(name, emptyGrp());
+        centerGrp.get(name)![g] += 1;
+      }
+    }
+    if (campCounted) bucketCamps.set(b, (bucketCamps.get(b) || 0) + 1);
+  }
+
+  const buckets = keys.map((k) => ({
+    key: k,
+    label: labels[k],
+    short: audience === 'parent' ? `Camp ${k}` : `Q${k}`,
+    present: bucketPresent.get(k) || 0,
+    camps: bucketCamps.get(k) || 0,
+    ...bucketGrp.get(k)!,
+  }));
+  const byCenter = Array.from(centerPresent.entries())
+    .map(([center, present]) => ({ center, present, ...(centerGrp.get(center) ?? emptyGrp()) }))
+    .sort((a, b) => b.present - a.present);
+
+  // Filter options
+  const [centers, programs, stdRows] = await Promise.all([
+    prisma.center.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+    prisma.program.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+    prisma.student.findMany({ where: { isActive: true }, select: { standard: true }, distinct: ['standard'] }),
+  ]);
+
+  return {
+    audience,
+    year,
+    yearLabel: `${year}-${String(year + 1).slice(-2)}`,
+    period: keys.includes(periodRaw) ? periodRaw : null,
+    totalPresent: buckets.reduce((a, b) => a + b.present, 0),
+    buckets,
+    byCenter,
+    filterOptions: {
+      years: Array.from(years).sort((a, b) => b - a).map((y) => ({ value: y, label: `${y}-${String(y + 1).slice(-2)}` })),
+      centers,
+      programs,
+      standards: stdRows.map((r) => r.standard).filter((x): x is string => !!x && x.trim() !== '').sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+      periods: keys.map((k) => ({ value: k, label: labels[k] })),
+    },
+  };
+}

@@ -16,6 +16,7 @@ import {
   Tooltip,
   Legend,
 } from 'recharts';
+import { HealthCampReport } from '../components/dashboard/HealthCampReport';
 import { getSehatDashboard, type SehatDashboardData } from '../services/sehat.service';
 
 const AXIS_INK = '#6b7280';
@@ -184,6 +185,9 @@ export const SehatDashboard: React.FC = () => {
           </div>
         )}
       </Card>
+      <div className="mt-8">
+        <HealthCampReport />
+      </div>
     </PageWrapper>
   );
 };
