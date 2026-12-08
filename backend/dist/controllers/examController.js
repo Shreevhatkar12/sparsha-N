@@ -1,4 +1,4 @@
-import { createExam, getExamById, getExamComparison, getPendingExamScores, getStudentExamScores, getExamSheet, listExams, upsertExamScores, } from '../services/examService.js';
+import { createExam, getExamById, getExamComparison, getPendingExamScores, getStudentExamScores, getExamSheet, getExamReport, deleteExam, deleteExamSubject, listExams, updateExam, upsertExamScores, } from '../services/examService.js';
 export async function createExamController(req, res, next) {
     try {
         const result = await createExam(req.user, req.body);
@@ -76,6 +76,49 @@ export async function getExamComparisonController(req, res, next) {
 export async function getStudentExamScoresController(req, res, next) {
     try {
         const result = await getStudentExamScores(req.user, req.params.studentId);
+        return res.status(200).json(result);
+    }
+    catch (error) {
+        return next(error);
+    }
+}
+export async function getExamReportController(req, res, next) {
+    try {
+        const result = await getExamReport(req.user, {
+            centerId: req.query.centerId,
+            programId: req.query.programId,
+            examType: req.query.examType,
+            academicYearId: req.query.academicYearId,
+            month: req.query.month,
+            standard: req.query.standard,
+        });
+        return res.status(200).json(result);
+    }
+    catch (error) {
+        return next(error);
+    }
+}
+export async function updateExamController(req, res, next) {
+    try {
+        const result = await updateExam(req.user, req.params.examId, req.body);
+        return res.status(200).json(result);
+    }
+    catch (error) {
+        return next(error);
+    }
+}
+export async function deleteExamSubjectController(req, res, next) {
+    try {
+        const result = await deleteExamSubject(req.user, req.params.examId, req.params.subjectId);
+        return res.status(200).json(result);
+    }
+    catch (error) {
+        return next(error);
+    }
+}
+export async function deleteExamController(req, res, next) {
+    try {
+        const result = await deleteExam(req.user, req.params.examId);
         return res.status(200).json(result);
     }
     catch (error) {

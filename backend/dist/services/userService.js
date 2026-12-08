@@ -79,13 +79,18 @@ export async function getUserById(userId) {
 export async function createUser(input) {
     try {
         const hashedPassword = await bcrypt.hash(input.password, SALT_ROUNDS);
+        // Multi-role: full set (first = primary). Falls back to the single role.
+        const roleSet = input.roles?.length
+            ? Array.from(new Set(input.roles))
+            : [input.role];
         const user = await prisma.user.create({
             data: {
                 email: input.email,
                 passwordHash: hashedPassword,
                 fullName: input.fullName,
                 phone: input.phone ?? null,
-                role: input.role,
+                role: roleSet[0],
+                roles: roleSet,
                 createdBy: input.createdBy ?? null,
                 centerAssignments: input.centerIds?.length && input.createdBy
                     ? {
@@ -118,12 +123,22 @@ export async function createUser(input) {
 }
 export async function updateUser(userId, input) {
     await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    // Multi-role update: `roles` wins (first = primary); a bare `role` keeps
+    // the legacy single-role behavior but stays consistent with `roles`.
+    const roleData = input.roles?.length
+        ? {
+            role: Array.from(new Set(input.roles))[0],
+            roles: Array.from(new Set(input.roles)),
+        }
+        : input.role !== undefined
+            ? { role: input.role, roles: [input.role] }
+            : {};
     const updated = await prisma.user.update({
         where: { id: userId },
         data: {
             ...(input.fullName !== undefined ? { fullName: input.fullName } : {}),
             ...(input.phone !== undefined ? { phone: input.phone } : {}),
-            ...(input.role !== undefined ? { role: input.role } : {}),
+            ...roleData,
             ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
         },
         include: {
@@ -149,6 +164,54 @@ export async function resetUserPassword(userId, newPassword) {
         data: { passwordHash },
     });
     return { success: true };
+}
+// Re-purpose an existing (typically deactivated) login for a new person —
+// used for volunteer IDs that rotate between college students. The user
+// row's `id` never changes, so every record already linked to this userId
+// (attendance, activity logs, etc.) stays exactly as it was. Only the
+// "who is currently holding this ID" fields are overwritten.
+export async function reassignUser(targetUserId, input, adminId) {
+    const existing = await prisma.user.findUnique({ where: { id: targetUserId } });
+    if (!existing) {
+        throw new NotFoundError("User");
+    }
+    if (existing.isActive) {
+        throw new ValidationError("This user is still active. Deactivate it first before reassigning the ID to someone else.");
+    }
+    if (input.password.length < 8) {
+        throw new ValidationError("password must be at least 8 characters");
+    }
+    const roleSet = input.roles?.length ? Array.from(new Set(input.roles)) : [input.role];
+    const passwordHash = await bcrypt.hash(input.password, SALT_ROUNDS);
+    const updated = await prisma.$transaction(async (tx) => {
+        const user = await tx.user.update({
+            where: { id: targetUserId },
+            data: {
+                fullName: input.fullName,
+                phone: input.phone ?? null,
+                passwordHash,
+                role: roleSet[0],
+                roles: roleSet,
+                isActive: true,
+            },
+        });
+        // Wipe the previous holder's center assignments and set the new ones —
+        // this only affects *future* attendance/activity lookups, it does not
+        // touch any historical rows already recorded against this userId.
+        await tx.userCenterAssignment.deleteMany({ where: { userId: targetUserId } });
+        if (input.centerIds?.length) {
+            await tx.userCenterAssignment.createMany({
+                data: input.centerIds.map((centerId) => ({
+                    userId: targetUserId,
+                    centerId,
+                    createdBy: adminId,
+                    validFrom: new Date(),
+                })),
+            });
+        }
+        return user;
+    });
+    return getUserById(updated.id);
 }
 export async function softDeleteUser(targetUserId, currentUser) {
     if (targetUserId === currentUser.userId) {

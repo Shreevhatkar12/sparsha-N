@@ -1,5 +1,6 @@
 import prisma from '../lib/prisma.js';
 import { z } from "zod";
+import { hasAnyRole, hasRole } from '../lib/auth.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../lib/errors.js';
 const phone10Digit = z
     .string()
@@ -14,7 +15,8 @@ const studentCreateSchema = z.object({
         .nullable()
         .transform((val) => (val === "" ? null : val))
         .refine((val) => !val || !Number.isNaN(Date.parse(val)), "Invalid date format"),
-    gender: z.enum(["male", "female", "other"]).optional().nullable(),
+    // Gender is mandatory everywhere so male/female counts are always correct.
+    gender: z.enum(["male", "female", "other"], { message: "Gender is required (Male / Female / Other)" }),
     guardianName: z.string().optional().nullable(),
     guardianPhone: phone10Digit,
     centerId: z.string().uuid("Invalid Center ID"),
@@ -42,13 +44,17 @@ const studentUpdateSchema = z.object({
  */
 const scopedWhere = (user, otherConditions = {}) => {
     const baseFilter = { isActive: true };
-    const userRole = user.role;
     const effectiveUserId = user.userId;
     // super_admin & tech_admin → NO restrictions, see everything globally
     // center_admin → see everything in their centers
-    // teachers → see everything in their centers (can be restricted further if needed)
-    if (userRole !== 'super_admin' && userRole !== 'tech_admin') {
+    // teachers → ONLY the students they registered themselves (createdById)
+    // supervisor = Swayam 2 coordinator: a program-level role, not center-limited.
+    // Multi-role users get the union of their roles' access.
+    if (!hasAnyRole(user, ['super_admin', 'tech_admin', 'supervisor'])) {
         baseFilter.centerId = { in: user.centerIds || [] };
+    }
+    if (hasRole(user, 'teacher')) {
+        baseFilter.createdById = effectiveUserId;
     }
     return {
         ...baseFilter,
@@ -65,9 +71,8 @@ export const createStudent = async (user, data) => {
     }
     const payload = data;
     console.log("CREATE PAYLOAD:", JSON.stringify(payload));
-    const userRole = user.role;
     // Authorization check for center assignment
-    if (userRole !== 'super_admin' && userRole !== 'tech_admin') {
+    if (!hasAnyRole(user, ['super_admin', 'tech_admin'])) {
         const isAssigned = user.centerIds?.includes(payload.centerId);
         if (!isAssigned) {
             throw new ForbiddenError("You are not authorized to register students for this center.");
@@ -93,32 +98,116 @@ export const createStudent = async (user, data) => {
         },
     });
 };
+// Canonical ordering for the "standard / class" field so a Std sort reads
+// KG → 1st → 2nd → … → 12th instead of alphabetical ("10th" before "2nd").
+const STANDARD_ORDER = [
+    'nursery', 'jr kg', 'sr kg', 'kg',
+    '1st', '2nd', '3rd', '4th', '5th', '6th',
+    '7th', '8th', '9th', '10th', '11th', '12th',
+];
+const standardRank = (value) => {
+    const idx = STANDARD_ORDER.indexOf((value || '').trim().toLowerCase());
+    // Unknown / empty standards sink to the bottom of the list.
+    return idx === -1 ? STANDARD_ORDER.length + 1 : idx;
+};
+// program_id is a UUID column — a stray non-UUID value (e.g. a mislabeled
+// quick-filter key) would make Postgres throw and 500 the whole request.
+const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 export const getAllStudents = async (user, { page = 1, limit = 50, centerId, programId, isActive, search, sortOrder, standard } = {}) => {
     const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 200);
-    const skip = (page - 1) * safeLimit;
+    const currentPage = Math.max(Number(page) || 1, 1);
+    const skip = (currentPage - 1) * safeLimit;
+    // Only apply the programId filter for valid UUID(s). Anything else is ignored
+    // instead of being passed to Prisma (which would raise a UUID cast error).
+    let programFilter;
+    if (programId) {
+        const ids = String(programId).split(',').map((s) => s.trim()).filter((s) => UUID_RE.test(s));
+        if (ids.length === 1)
+            programFilter = ids[0];
+        else if (ids.length > 1)
+            programFilter = { in: ids };
+    }
+    // Swayam coordinator: always scoped to the Swayam 2 program (all centers).
+    // (Multi-role: a supervisor who is ALSO a teacher/admin uses the normal
+    // directory view, not the coordinator-only program lock.)
+    let coordinatorProgramId;
+    if (hasRole(user, 'supervisor') &&
+        !hasAnyRole(user, ['teacher', 'super_admin', 'tech_admin', 'center_admin'])) {
+        const swayamProgram = await prisma.program.findFirst({
+            where: { name: { equals: 'Swayam 2', mode: 'insensitive' } },
+            select: { id: true },
+        });
+        coordinatorProgramId = swayamProgram?.id;
+    }
     // Build the base 'where' using the scope helper
     const where = scopedWhere(user, {
         isActive: isActive !== undefined ? isActive : true,
+        // Teachers see only the students they registered ("my students").
+        ...(hasRole(user, 'teacher') ? { createdById: user.userId } : {}),
         ...(centerId ? { centerId } : {}),
-        ...(programId ? { programId: programId.includes(',') ? { in: programId.split(',') } : programId } : {}),
-        ...(standard ? { standard: { in: standard.split(',') } } : {}), ...(search ? { fullName: { contains: search, mode: "insensitive" } } : {}),
+        ...(programFilter ? { programId: programFilter } : {}),
+        ...(coordinatorProgramId ? { programId: coordinatorProgramId } : {}),
+        ...(standard ? { standard: { in: String(standard).split(',').map((s) => s.trim()).filter(Boolean) } } : {}),
+        ...(search ? { fullName: { contains: search, mode: "insensitive" } } : {}),
     });
-    // Handle center filter overrides
-    if (centerId && user.role !== 'super_admin' && user.role !== 'tech_admin') {
+    // Handle center filter overrides (supervisor is program-scoped, any center ok)
+    if (centerId && !hasAnyRole(user, ['super_admin', 'tech_admin', 'supervisor'])) {
         if (!user.centerIds.includes(centerId)) {
             throw new ForbiddenError("You do not have access to this center");
         }
     }
-    // Sorting
+    const include = {
+        center: true,
+        program: true,
+        createdByUser: {
+            select: { id: true, fullName: true },
+        },
+    };
+    // The "Std" sort needs a custom KG → 12th ordering that a plain SQL ORDER BY
+    // on a text column can't express, so sort in memory and paginate the result.
+    if (sortOrder === 'std_asc' || sortOrder === 'std_desc') {
+        const all = await prisma.student.findMany({ where, include });
+        all.sort((a, b) => {
+            const diff = standardRank(a.standard) - standardRank(b.standard);
+            if (diff !== 0)
+                return sortOrder === 'std_asc' ? diff : -diff;
+            // tie-break within the same standard by name for a stable, readable order
+            return (a.fullName || '').localeCompare(b.fullName || '');
+        });
+        const total = all.length;
+        const students = all.slice(skip, skip + safeLimit);
+        return { students, total, page: currentPage, totalPages: Math.ceil(total / safeLimit) };
+    }
+    // Roll-number sort must be numeric-aware ("2" before "10") → sort in memory.
+    if (sortOrder === 'roll_asc' || sortOrder === 'roll_desc') {
+        const all = await prisma.student.findMany({ where, include });
+        const cmp = (a, b) => {
+            const ra = String(a.rollNumber || '').trim();
+            const rb = String(b.rollNumber || '').trim();
+            if (ra && !rb)
+                return -1;
+            if (!ra && rb)
+                return 1;
+            if (ra && rb) {
+                const c = ra.localeCompare(rb, undefined, { numeric: true, sensitivity: 'base' });
+                if (c !== 0)
+                    return c;
+            }
+            return String(a.fullName).localeCompare(String(b.fullName));
+        };
+        all.sort(cmp);
+        if (sortOrder === 'roll_desc')
+            all.reverse();
+        const total = all.length;
+        const students = all.slice(skip, skip + safeLimit);
+        return { students, total, page: currentPage, totalPages: Math.ceil(total / safeLimit) };
+    }
+    // SQL-level sorting for every other mode
     let orderBy = { createdAt: 'desc' };
     if (sortOrder === 'name_asc')
         orderBy = { fullName: 'asc' };
     else if (sortOrder === 'name_desc')
         orderBy = { fullName: 'desc' };
-    else if (sortOrder === 'roll_asc')
-        orderBy = { rollNumber: 'asc' };
-    else if (sortOrder === 'roll_desc')
-        orderBy = { rollNumber: 'desc' };
     else if (sortOrder === 'class_asc')
         orderBy = { program: { name: 'asc' } };
     else if (sortOrder === 'class_desc')
@@ -129,17 +218,11 @@ export const getAllStudents = async (user, { page = 1, limit = 50, centerId, pro
             skip,
             take: safeLimit,
             orderBy,
-            include: {
-                center: true,
-                program: true,
-                createdByUser: {
-                    select: { id: true, fullName: true },
-                },
-            },
+            include,
         }),
         prisma.student.count({ where }),
     ]);
-    return { students, total, page, totalPages: Math.ceil(total / safeLimit) };
+    return { students, total, page: currentPage, totalPages: Math.ceil(total / safeLimit) };
 };
 export const getStudentById = async (user, id) => {
     const student = await prisma.student.findUnique({
@@ -163,18 +246,40 @@ export const getStudentById = async (user, id) => {
     if (!student) {
         throw new NotFoundError("Student");
     }
-    if (user.role !== 'super_admin' && user.role !== 'tech_admin' && !user.centerIds.includes(student.centerId)) {
+    if (!hasAnyRole(user, ['super_admin', 'tech_admin', 'supervisor']) &&
+        !user.centerIds.includes(student.centerId)) {
         throw new ForbiddenError("Cannot access student from another center");
+    }
+    // Teachers may only open the students they registered themselves.
+    if (hasRole(user, 'teacher') && student.createdById !== user.userId) {
+        throw new ForbiddenError("You can only view students you registered");
     }
     return student;
 };
 export const updateStudent = async (user, id, data) => {
-    // Logic from Vansh: Prevent changing center/program after creation
-    if (typeof data === "object" && data !== null && ("centerId" in data || "programId" in data)) {
-        throw new ValidationError("centerId and programId cannot be changed after creation");
+    // Only Super Admin / Tech Admin may move a student to a different
+    // Program or Center from the edit screen. Everyone else keeps the old
+    // "locked after creation" behaviour. When it *is* changed, we never touch
+    // or delete any existing attendance/exam/skill/fee history — those rows
+    // already carry their own centerId at the time they were recorded, so
+    // moving the student forward doesn't erase anything in the past. We also
+    // log the center change to student_transfers for an audit trail, same as
+    // the formal transfer workflow does.
+    const isChangingCenterOrProgram = typeof data === "object" && data !== null && ("centerId" in data || "programId" in data);
+    const canReassign = user.role === "super_admin" || user.role === "tech_admin";
+    if (isChangingCenterOrProgram && !canReassign) {
+        throw new ValidationError("Only Super Admin or Tech Admin can change a student's Program/Center");
     }
     const payload = data;
     console.log("UPDATE PAYLOAD:", JSON.stringify(payload));
+    let previousCenterId = null;
+    if (isChangingCenterOrProgram && payload.centerId) {
+        const existing = await prisma.student.findFirst({ where: scopedWhere(user, { id }), select: { centerId: true } });
+        if (!existing) {
+            throw new NotFoundError("Student not found or access denied");
+        }
+        previousCenterId = existing.centerId;
+    }
     const result = await prisma.student.updateMany({
         where: scopedWhere(user, { id }),
         data: {
@@ -185,6 +290,18 @@ export const updateStudent = async (user, id, data) => {
     if (result.count === 0) {
         throw new NotFoundError("Student not found or access denied");
     }
+    if (previousCenterId && payload.centerId && previousCenterId !== payload.centerId) {
+        await prisma.studentTransfer.create({
+            data: {
+                studentId: id,
+                fromCenterId: previousCenterId,
+                toCenterId: payload.centerId,
+                transferDate: new Date(),
+                reason: "Program/Center changed from student edit screen",
+                approvedBy: user.userId,
+            },
+        });
+    }
     return prisma.student.findFirst({
         where: scopedWhere(user, { id }),
         include: {
@@ -193,15 +310,38 @@ export const updateStudent = async (user, id, data) => {
         },
     });
 };
+/**
+ * PERMANENT DELETE. Removes the student AND every record that references
+ * them (attendance, exam scores, meeting attendance, form data, skills,
+ * fees, transfers, activity/batch enrollments, parent links, alerts) in
+ * one transaction, so nothing about the student remains anywhere in the app.
+ * Access is still governed by scopedWhere (teacher → own students only,
+ * center_admin → own centers, super/tech admin → all).
+ */
 export const deleteStudent = async (user, id) => {
-    const result = await prisma.student.updateMany({
+    const student = await prisma.student.findFirst({
         where: scopedWhere(user, { id }),
-        data: { isActive: false },
+        select: { id: true },
     });
-    if (result.count === 0) {
+    if (!student) {
         throw new NotFoundError("Student");
     }
-    return { message: "Student deactivated successfully" };
+    await prisma.$transaction([
+        prisma.attendanceRecord.deleteMany({ where: { studentId: id } }),
+        prisma.examScore.deleteMany({ where: { studentId: id } }),
+        prisma.studentMeetingAttendance.deleteMany({ where: { studentId: id } }),
+        prisma.formSubmission.deleteMany({ where: { studentId: id } }),
+        prisma.formAssignment.deleteMany({ where: { studentId: id } }),
+        prisma.studentSkillLog.deleteMany({ where: { studentId: id } }),
+        prisma.feePayment.deleteMany({ where: { studentId: id } }),
+        prisma.studentTransfer.deleteMany({ where: { studentId: id } }),
+        prisma.activityEnrollment.deleteMany({ where: { studentId: id } }),
+        prisma.batchEnrollment.deleteMany({ where: { studentId: id } }),
+        prisma.parentStudent.deleteMany({ where: { studentId: id } }),
+        prisma.alert.deleteMany({ where: { studentId: id } }),
+        prisma.student.delete({ where: { id } }),
+    ]);
+    return { message: "Student permanently deleted" };
 };
 export const filterStudents = async (user, query = {}) => {
     const page = Math.max(parseInt(query.page, 10) || 1, 1);
@@ -244,6 +384,7 @@ export const getStudentSummary = async (user, id) => {
             center: true,
             program: true,
             attendanceRecords: {
+                where: { session: { isHoliday: false } },
                 include: { session: true },
                 orderBy: { session: { sessionDate: "desc" } },
             },
@@ -296,6 +437,7 @@ export const getStudentProfile = async (user, id) => {
             center: true,
             program: true,
             attendanceRecords: {
+                where: { session: { isHoliday: false } },
                 include: { session: true },
                 orderBy: { session: { sessionDate: "desc" } },
                 take: 10,
@@ -543,7 +685,7 @@ export const requestTransfer = async (user, studentIds) => {
             isActive: true,
             transferStatus: 'active',
             // Teachers can only request for their own students if we enforce ownership
-            ...(user.role === 'teacher' ? { createdById: effectiveUserId } : {}),
+            ...(hasRole(user, 'teacher') ? { createdById: effectiveUserId } : {}),
         },
         data: {
             transferStatus: 'pending_transfer',
@@ -653,9 +795,9 @@ export const updateStudentFees = async (user, studentId, data) => {
 ───────────────────────────────────────── */
 export const getDashboardStats = async () => {
     const [totalStudents, totalAttendance, presentCount] = await Promise.all([
-        prisma.student.count(),
-        prisma.attendanceRecord.count(),
-        prisma.attendanceRecord.count({ where: { status: "present" } }),
+        prisma.student.count({ where: { isActive: true } }),
+        prisma.attendanceRecord.count({ where: { student: { isActive: true }, session: { isHoliday: false } } }),
+        prisma.attendanceRecord.count({ where: { status: "present", student: { isActive: true }, session: { isHoliday: false } } }),
     ]);
     const attendanceRate = totalAttendance > 0 ? Number(((presentCount / totalAttendance) * 100).toFixed(1)) : 0;
     return {

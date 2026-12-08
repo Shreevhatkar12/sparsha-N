@@ -1,4 +1,4 @@
-import { listActivities, getActivity, createActivity, updateActivity, deleteActivity, assignVolunteer, removeVolunteerAssignment, } from '../services/activityService.js';
+import { listActivities, getActivity, getActivityReport, createActivity, updateActivity, deleteActivity, assignVolunteer, removeVolunteerAssignment, } from '../services/activityService.js';
 export async function listActivitiesController(req, res, next) {
     try {
         const user = req.user;
@@ -20,6 +20,16 @@ export async function getActivityController(req, res, next) {
         const user = req.user;
         const activity = await getActivity(user, req.params.activityId);
         return res.status(200).json(activity);
+    }
+    catch (error) {
+        return next(error);
+    }
+}
+export async function getActivityReportController(req, res, next) {
+    try {
+        const user = req.user;
+        const report = await getActivityReport(user, req.params.activityId);
+        return res.status(200).json(report);
     }
     catch (error) {
         return next(error);

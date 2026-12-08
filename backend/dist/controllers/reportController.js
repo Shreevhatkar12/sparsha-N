@@ -1,8 +1,38 @@
-import { getDashboardSummary, getAttendanceAnalytics, getExamAnalytics, getFilteredStudents, exportStudentDataCsv, getSkillsReport, } from '../services/reportService.js';
+import { getDashboardSummary, getAttendanceAnalytics, getExamAnalytics, getFilteredStudents, exportStudentDataCsv, getSkillsReport, getTeacherDashboard, getAdminAnalytics, getExamCompletion, getAipImpact, } from '../services/reportService.js';
 export async function dashboardController(req, res, next) {
     try {
         const user = req.user;
         const data = await getDashboardSummary(user);
+        return res.status(200).json(data);
+    }
+    catch (err) {
+        return next(err);
+    }
+}
+export async function teacherDashboardController(req, res, next) {
+    try {
+        const user = req.user;
+        const data = await getTeacherDashboard(user, req.query);
+        return res.status(200).json(data);
+    }
+    catch (err) {
+        return next(err);
+    }
+}
+export async function adminAnalyticsController(req, res, next) {
+    try {
+        const user = req.user;
+        const data = await getAdminAnalytics(user, req.query);
+        return res.status(200).json(data);
+    }
+    catch (err) {
+        return next(err);
+    }
+}
+export async function examCompletionController(req, res, next) {
+    try {
+        const user = req.user;
+        const data = await getExamCompletion(user, req.query);
         return res.status(200).json(data);
     }
     catch (err) {
@@ -23,6 +53,16 @@ export async function examsController(req, res, next) {
     try {
         const user = req.user;
         const data = await getExamAnalytics(user, req.query);
+        return res.status(200).json(data);
+    }
+    catch (err) {
+        return next(err);
+    }
+}
+export async function aipImpactController(req, res, next) {
+    try {
+        const user = req.user;
+        const data = await getAipImpact(user);
         return res.status(200).json(data);
     }
     catch (err) {

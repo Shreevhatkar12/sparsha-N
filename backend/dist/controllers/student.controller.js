@@ -1,4 +1,4 @@
-import * as studentService from '../services/student.service.js';
+import * as studentService from '@/services/student.service.js';
 /* ─────────────────────────────────────────
    STUDENTS
 ───────────────────────────────────────── */
@@ -14,7 +14,7 @@ export const createStudent = async (req, res, next) => {
 };
 export const getAllStudents = async (req, res, next) => {
     try {
-        const { page, limit, search, centerId, programId, isActive, sortOrder } = req.query;
+        const { page, limit, search, centerId, programId, isActive, sortOrder, standard } = req.query;
         const result = await studentService.getAllStudents(req.user, {
             page: Number(page) || 1,
             limit: Number(limit) || 50,
@@ -22,6 +22,7 @@ export const getAllStudents = async (req, res, next) => {
             centerId: centerId,
             programId: programId,
             sortOrder: sortOrder,
+            standard: standard,
             isActive: typeof isActive === "string"
                 ? isActive.toLowerCase() === "true"
                 : undefined,

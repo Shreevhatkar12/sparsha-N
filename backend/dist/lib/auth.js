@@ -1,6 +1,18 @@
 import jwt from "jsonwebtoken";
 import prisma from './prisma.js';
 import { UnauthorizedError } from './errors.js';
+/** Every role this user holds — primary + extra (multi-role support). */
+export function userRoles(user) {
+    const extra = Array.isArray(user.roles) ? user.roles : [];
+    return Array.from(new Set([String(user.role), ...extra.map(String)])).filter(Boolean);
+}
+export function hasRole(user, role) {
+    return userRoles(user).includes(role);
+}
+export function hasAnyRole(user, roles) {
+    const mine = userRoles(user);
+    return roles.some((r) => mine.includes(r));
+}
 function getJwtAccessSecret() {
     const secret = process.env.JWT_ACCESS_SECRET;
     if (!secret) {
@@ -16,6 +28,7 @@ export async function buildJwtPayload(userId) {
             id: true,
             email: true,
             role: true,
+            roles: true,
             isActive: true,
             centerAssignments: {
                 where: {
@@ -32,6 +45,7 @@ export async function buildJwtPayload(userId) {
         userId: user.id,
         email: user.email,
         role: user.role,
+        roles: user.roles?.length ? user.roles : [user.role],
         isActive: user.isActive,
         centerIds: user.centerAssignments.map((a) => a.centerId),
         programIds: user.centerAssignments

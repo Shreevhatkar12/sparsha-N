@@ -1,4 +1,4 @@
-import { getMeetingStats, createStudentMeeting, listStudentMeetings, getStudentMeetingById, createParentMeeting, listParentMeetings, getParentMeetingById, } from '../services/meetingService.js';
+import { getMeetingStats, createStudentMeeting, updateStudentMeeting, deleteStudentMeeting, listStudentMeetings, getStudentMeetingById, createParentMeeting, updateParentMeeting, deleteParentMeeting, listParentMeetings, getParentMeetingById, } from '../services/meetingService.js';
 export async function testMeetingController(req, res) {
     return res.status(200).json({
         success: true,
@@ -22,6 +22,26 @@ export async function createStudentMeetingController(req, res) {
         }
         const meeting = await createStudentMeeting(userId, req.body);
         return res.status(201).json({ success: true, data: meeting, id: meeting.id });
+    }
+    catch (error) {
+        console.error(error);
+        return res.status(500).json({ success: false, error: error.message });
+    }
+}
+export async function updateStudentMeetingController(req, res) {
+    try {
+        const meeting = await updateStudentMeeting(req.params.id, req.body);
+        return res.status(200).json({ success: true, data: meeting, id: meeting.id });
+    }
+    catch (error) {
+        console.error(error);
+        return res.status(500).json({ success: false, error: error.message });
+    }
+}
+export async function deleteStudentMeetingController(req, res) {
+    try {
+        await deleteStudentMeeting(req.params.id);
+        return res.status(200).json({ success: true });
     }
     catch (error) {
         console.error(error);
@@ -56,6 +76,26 @@ export async function createParentMeetingController(req, res) {
         }
         const meeting = await createParentMeeting(userId, req.body);
         return res.status(201).json({ success: true, data: meeting, id: meeting.id });
+    }
+    catch (error) {
+        console.error(error);
+        return res.status(500).json({ success: false, error: error.message });
+    }
+}
+export async function updateParentMeetingController(req, res) {
+    try {
+        const meeting = await updateParentMeeting(req.params.id, req.body);
+        return res.status(200).json({ success: true, data: meeting, id: meeting.id });
+    }
+    catch (error) {
+        console.error(error);
+        return res.status(500).json({ success: false, error: error.message });
+    }
+}
+export async function deleteParentMeetingController(req, res) {
+    try {
+        await deleteParentMeeting(req.params.id);
+        return res.status(200).json({ success: true });
     }
     catch (error) {
         console.error(error);

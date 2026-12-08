@@ -1,4 +1,4 @@
-import { bulkUpdateSessionRecords, createSession, getAttendanceSummary, getPendingSessions, getSessionById, getSessionRecords, getStudentAttendanceHistory, listSessions, parseHasIncomplete, getTodayFreshSheet, markHoliday, getRecentAbsentees, } from "../services/attendanceService.js";
+import { bulkUpdateSessionRecords, createSession, getAttendanceSummary, getPendingSessions, getSessionById, getSessionRecords, getStudentAttendanceHistory, listSessions, parseHasIncomplete, getTodayFreshSheet, markHoliday, getRecentAbsentees, generateAbsenteeReportWorkbook, } from "../services/attendanceService.js";
 export async function createAttendanceSession(req, res, next) {
     try {
         const { centerId, programId, sessionDate, activityId } = req.body;
@@ -129,6 +129,24 @@ export async function getRecentAbsenteesController(req, res, next) {
         const days = req.query.days ? parseInt(req.query.days, 10) : 7;
         const result = await getRecentAbsentees(req.user, days);
         return res.status(200).json(result);
+    }
+    catch (error) {
+        return next(error);
+    }
+}
+export async function downloadAbsenteeReportController(req, res, next) {
+    try {
+        const yearParam = req.query.year ? parseInt(req.query.year, 10) : new Date().getFullYear();
+        const monthsParam = req.query.months?.trim();
+        const months = monthsParam
+            ? monthsParam.split(",").map((m) => parseInt(m, 10)).filter((m) => m >= 1 && m <= 12)
+            : undefined;
+        const workbook = await generateAbsenteeReportWorkbook(req.user, { year: yearParam, months });
+        const label = months && months.length ? `${months.length}-months` : `${yearParam}-full-year`;
+        res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        res.setHeader("Content-Disposition", `attachment; filename="absentee-report-${label}.xlsx"`);
+        await workbook.xlsx.write(res);
+        res.end();
     }
     catch (error) {
         return next(error);

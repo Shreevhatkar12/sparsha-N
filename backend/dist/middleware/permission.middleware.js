@@ -4,9 +4,13 @@ export const requirePermission = (permission) => {
         if (!req.user) {
             return res.status(401).json({ success: false, message: "Authentication is required" });
         }
-        const userRole = req.user.role;
-        const allowedPermissions = ROLE_PERMISSIONS[userRole] || [];
-        if (!allowedPermissions.includes(permission)) {
+        // Multi-role: a user is allowed if ANY of their roles grants the permission.
+        const roles = [
+            req.user.role,
+            ...(req.user.roles || []),
+        ];
+        const allowedPermissions = new Set(roles.flatMap((r) => ROLE_PERMISSIONS[r] || []));
+        if (!allowedPermissions.has(permission)) {
             return res.status(403).json({
                 success: false,
                 message: `Forbidden: requires ${permission} permission`,

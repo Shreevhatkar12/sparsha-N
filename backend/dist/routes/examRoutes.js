@@ -4,9 +4,9 @@ import { requirePermission } from '../middleware/permission.middleware.js';
 import { requireCenterAccess } from '../middleware/center.middleware.js';
 import { PERMISSIONS } from '../config/rbac.js';
 import { createExamController, getExamByIdController, getExamComparisonController, getPendingExamScoresController, getStudentExamScoresController, listExamsController, upsertExamScoresController, getExamSheetController, // ✅ Merged into the main import block
- } from '../controllers/examController.js';
+getExamReportController, deleteExamController, deleteExamSubjectController, updateExamController, } from '../controllers/examController.js';
 import { validate } from '../middleware/validate.js';
-import { createExamSchema, upsertExamScoresSchema } from '../validators/schemas.js';
+import { createExamSchema, updateExamSchema, upsertExamScoresSchema, } from '../validators/schemas.js';
 const examRoutes = Router();
 // Apply global middleware to all routes in this file
 examRoutes.use(authenticate);
@@ -15,6 +15,9 @@ examRoutes.use(requireCenterAccess());
 examRoutes.post("/", requirePermission(PERMISSIONS.MANAGE_EXAMS), validate(createExamSchema), createExamController);
 examRoutes.get("/", listExamsController);
 examRoutes.get("/comparison", getExamComparisonController);
+// Report is available to teachers (own data) and admins (all) — must be
+// declared BEFORE "/:examId" so "report" isn't matched as an exam id.
+examRoutes.get("/report", getExamReportController);
 examRoutes.get("/students/:studentId", getStudentExamScoresController);
 // ✅ FIX: Changed 'router' to 'examRoutes'
 // ✅ CLEANUP: Removed duplicate authenticate/requireCenterAccess as they are applied globally above
@@ -22,5 +25,14 @@ examRoutes.get("/:examId/sheet", getExamSheetController);
 examRoutes.get("/:examId", getExamByIdController);
 examRoutes.post("/:examId/scores", requirePermission(PERMISSIONS.ENTER_EXAM_SCORES), validate(upsertExamScoresSchema), upsertExamScoresController);
 examRoutes.get("/:examId/pending", getPendingExamScoresController);
+// Delete ONE subject column from an exam (the ✕ in the marks grid). Same
+// permission as score entry, so teachers can manage their own columns.
+examRoutes.delete("/:examId/subjects/:subjectId", requirePermission(PERMISSIONS.ENTER_EXAM_SCORES), deleteExamSubjectController);
+// Update an exam's setup (type, date, year, standards, center, program).
+// Admin-only (MANAGE_EXAMS) — used to correct previously created exams.
+examRoutes.put("/:examId", requirePermission(PERMISSIONS.MANAGE_EXAMS), validate(updateExamSchema), updateExamController);
+// Delete an entire exam (+ its scores). Teachers can delete too (they hold
+// ENTER_EXAM_SCORES); the service still enforces center access.
+examRoutes.delete("/:examId", requirePermission(PERMISSIONS.ENTER_EXAM_SCORES), deleteExamController);
 // ✅ FIX: Only one default export
 export default examRoutes;

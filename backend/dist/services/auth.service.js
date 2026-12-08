@@ -1,8 +1,10 @@
 import bcrypt from "bcryptjs";
 import prisma from '../lib/prisma.js';
-import { generateAccessToken, generateRefreshToken, verifyRefreshToken, } from '../utils/jwt.js';
-import { AppError } from '../lib/errors.js';
+import { generateAccessToken, generateRefreshToken, verifyRefreshToken, } from '@/utils/jwt.js';
+import { AppError } from '@/lib/errors.js';
 const SALT_ROUNDS = 10;
+// Effective roles: full set when multi-role, else just the primary role.
+const effectiveRoles = (u) => u.roles && u.roles.length ? u.roles.map(String) : [String(u.role)];
 // ----------------------
 // Helpers
 // ----------------------
@@ -52,6 +54,7 @@ export const registerUser = async ({ phone, email, password, }) => {
             userId: user.id,
             email: user.email,
             role: user.role,
+            roles: effectiveRoles(user),
             centerIds,
         };
         return {
@@ -86,6 +89,7 @@ export const loginUser = async ({ email, password }) => {
             userId: user.id,
             email: user.email,
             role: user.role,
+            roles: effectiveRoles(user),
             centerIds,
             isActive: user.isActive,
         };
@@ -101,7 +105,7 @@ export const loginUser = async ({ email, password }) => {
                     expiresInOverride = `${Math.floor(maxAgeMs / 1000)}s`;
             }
         }
-        else if (['teacher', 'center_admin', 'staff', 'supervisor'].includes(user.role)) {
+        else if (['teacher', 'center_admin', 'staff', 'supervisor', 'sehat'].includes(user.role)) {
             expiresInOverride = '24h';
         }
         else if (user.role === 'super_admin') {
@@ -117,6 +121,7 @@ export const loginUser = async ({ email, password }) => {
                 id: user.id,
                 email: user.email,
                 role: user.role,
+                roles: effectiveRoles(user),
                 centerIds,
             },
         };
@@ -144,6 +149,7 @@ export const refreshAccessToken = async (token) => {
             userId: user.id,
             email: user.email,
             role: user.role,
+            roles: effectiveRoles(user),
             centerIds,
         };
         return {
@@ -151,7 +157,9 @@ export const refreshAccessToken = async (token) => {
             user: {
                 id: user.id,
                 email: user.email,
+                fullName: user.fullName,
                 role: user.role,
+                roles: effectiveRoles(user),
                 centerIds,
             },
         };
