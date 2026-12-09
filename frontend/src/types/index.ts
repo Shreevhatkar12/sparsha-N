@@ -1,4 +1,4 @@
-export type UserRole = 'super_admin' | 'center_admin' | 'supervisor' | 'teacher' | 'staff' | 'volunteer' | 'general_volunteer' | 'sehat' | 'student' | 'parent' | 'shareholder' | 'tech_admin';
+export type UserRole = 'super_admin' | 'center_admin' | 'supervisor' | 'teacher' | 'staff' | 'volunteer' | 'general_volunteer' | 'sehat' | 'student' | 'parent' | 'shareholder' | 'tech_admin' | 'field_supervisor';
 export type Gender = 'male' | 'female' | 'other';
 export type AttendanceStatus = 'present' | 'absent' | 'late';
 export type ExamType = string;
@@ -254,4 +254,4 @@ export interface FeePayment {
   notes?: string | null;
   paidAt: string | Date;
   createdBy: string;
-}
+}

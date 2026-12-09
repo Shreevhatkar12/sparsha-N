@@ -45,9 +45,9 @@ export const UsersAdmin: React.FC = () => {
   const canDelete = ['super_admin', 'tech_admin'].includes(currentUser?.role || '');
 
   const roleOptions: UserRole[] = currentUser?.role === 'super_admin'
-    ? ['super_admin', 'center_admin', 'tech_admin', 'teacher', 'staff', 'supervisor', 'volunteer', 'general_volunteer', 'sehat']
+    ? ['super_admin', 'center_admin', 'tech_admin', 'teacher', 'staff', 'supervisor', 'volunteer', 'general_volunteer', 'sehat', 'field_supervisor']
     : currentUser?.role === 'tech_admin'
-    ? ['teacher', 'staff', 'volunteer', 'general_volunteer', 'sehat']
+    ? ['teacher', 'staff', 'volunteer', 'general_volunteer', 'sehat', 'field_supervisor']
     : ['teacher', 'staff', 'volunteer', 'general_volunteer'];
 
   // The 'supervisor' role is the Swayam 2 coordinator; the 'volunteer' enum
@@ -63,7 +63,9 @@ export const UsersAdmin: React.FC = () => {
           ? 'VOLUNTEER'
           : r === 'sehat'
             ? 'SEHAT (HEALTH)'
-            : r.toUpperCase().replace(/_/g, ' ');
+            : r === 'field_supervisor'
+              ? 'ANIMATOR / FIELD SUPERVISOR'
+              : r.toUpperCase().replace(/_/g, ' ');
 
   const [rows, setRows] = useState<UserWithCenters[]>([]);
   const [centers, setCenters] = useState<{id: string, name: string}[]>([]);
@@ -831,4 +833,4 @@ export const UsersAdmin: React.FC = () => {
       )}
     </PageWrapper>
   );
-};
+};

@@ -35,7 +35,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isDesktopOpen = true, 
   const [meetingsOpen, setMeetingsOpen] = useState(false);
 
   const navItems = [
-    { name: 'Dashboard', path: '/dashboard', icon: <LayoutDashboard size={20} />, roles: ['super_admin','center_admin','tech_admin','teacher','supervisor','volunteer','sehat'] },
+    { name: 'Dashboard', path: '/dashboard', icon: <LayoutDashboard size={20} />, roles: ['super_admin','center_admin','tech_admin','teacher','supervisor','volunteer','sehat','field_supervisor'] },
     // Sehat (health) program — health camps for students & parents
     { name: 'Health Camps', path: '/sehat/camps', icon: <HeartPulse size={20} />, roles: ['sehat'] },
     { name: 'Swayam Panel', path: '/swayam', icon: <GraduationCap size={20} />, roles: ['supervisor'] },
@@ -51,7 +51,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isDesktopOpen = true, 
     { name: 'Exams', path: '/exams', icon: <GraduationCap size={20} />, roles: ['super_admin','center_admin','tech_admin','teacher'] },
     { name: 'Skills', path: '/skills', icon: <Star size={20} />, roles: ['super_admin','center_admin','tech_admin','teacher'] },
     { name: 'Careers', path: '/careers', icon: <Briefcase size={20} />, roles: ['super_admin','center_admin','tech_admin','teacher'] },
-    { name: 'Forms', path: '/forms', icon: <FileText size={20} />, roles: ['super_admin','center_admin','tech_admin','teacher','staff'] },
+    { name: 'Forms', path: '/forms', icon: <FileText size={20} />, roles: ['super_admin','center_admin','tech_admin','teacher','staff','field_supervisor'] },
     { name: 'Activities', path: '/activities', icon: <Briefcase size={20} />, roles: ['super_admin','center_admin','tech_admin','teacher','staff'] },
     { name: 'Announcements', path: '/announcements', icon: <LayoutDashboard size={20} />, roles: ['super_admin','center_admin','tech_admin','teacher','staff','supervisor'] },
     { name: 'Centers', path: '/centers', icon: <Building2 size={20} />, roles: ['super_admin','center_admin','tech_admin'] },
@@ -179,4 +179,4 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isDesktopOpen = true, 
       </aside>
     </>
   );
-};
+};

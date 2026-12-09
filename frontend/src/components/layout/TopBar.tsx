@@ -11,6 +11,7 @@ const roleLabel = (r: string) => {
   if (r === 'volunteer') return 'Staff';
   if (r === 'supervisor') return 'Swayam Coordinator';
   if (r === 'sehat') return 'Sehat Coordinator';
+  if (r === 'field_supervisor') return 'Animator / Field Supervisor';
   return r.replace(/_/g, ' ');
 };
 

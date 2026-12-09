@@ -15,7 +15,7 @@ export const FormsListPage: React.FC = () => {
   const navigate = useNavigate();
   const currentUser = useAuthStore((s) => s.currentUser);
   const isAdmin = ['super_admin', 'center_admin', 'tech_admin'].includes(currentUser?.role || '');
-  const canFill = ['teacher', 'staff', 'volunteer', 'supervisor'].includes(currentUser?.role || '') || isAdmin;
+  const canFill = (currentUser?.roles?.length ? currentUser.roles : [currentUser?.role || '']).some((r) => ['teacher', 'staff', 'volunteer', 'supervisor', 'field_supervisor'].includes(r)) || isAdmin;
 
   const [templates, setTemplates] = useState<FormTemplateListItem[]>([]);
   const [formTypeSlugs, setFormTypeSlugs] = useState<string[]>([]);

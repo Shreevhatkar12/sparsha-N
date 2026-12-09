@@ -90,6 +90,7 @@ function App() {
   const isSwayamCoordinator = myRoles.includes('supervisor');
   const isDigitalTeacher = myRoles.includes('volunteer');
   const isSehat = myRoles.includes('sehat');
+  const isFieldSupervisor = myRoles.includes('field_supervisor');
 
   return (
     <BrowserRouter>
@@ -98,7 +99,7 @@ function App() {
 
         {/* --- LEVEL 1: SHARED ACCESS (Teachers & Admins) --- */}
         <Route element={<ProtectedRoute />}>
-          <Route path="/" element={<Navigate to={isAdmin || isSwayamCoordinator || isDigitalTeacher || isSehat ? "/dashboard" : "/students"} replace />} />
+          <Route path="/" element={<Navigate to={isAdmin || isSwayamCoordinator || isDigitalTeacher || isSehat || isFieldSupervisor ? "/dashboard" : "/students"} replace />} />
 
           <Route path="/students" element={<StudentList />} />
           <Route path="/students/:id" element={<StudentDetails />} />
@@ -124,7 +125,7 @@ function App() {
         </Route>
 
         {/* --- DASHBOARD: Teachers see their self-dashboard, Admins see the admin dashboard --- */}
-        <Route element={<ProtectedRoute allowedRoles={['teacher', 'supervisor', 'volunteer', 'sehat', 'super_admin', 'center_admin', 'tech_admin']} />}>
+        <Route element={<ProtectedRoute allowedRoles={['teacher', 'supervisor', 'volunteer', 'sehat', 'field_supervisor', 'super_admin', 'center_admin', 'tech_admin']} />}>
           <Route path="/dashboard" element={<Dashboard />} />
         </Route>
 
@@ -166,4 +167,4 @@ function App() {
   );
 }
 
-export default App;
+export default App;

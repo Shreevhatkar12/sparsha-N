@@ -69,6 +69,8 @@ type Props = {
   programs: ProgramSummary[];
   canDelete: boolean;
   onEdit: (examId: string) => void;
+  /** View-only mode (Field Supervisor): hides Edit and Delete. */
+  readOnly?: boolean;
 };
 
 const monthLabel = (key: string) => {
@@ -114,7 +116,7 @@ const esc = (v: unknown) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string),
   );
 
-export const ExamReport: React.FC<Props> = ({ centers, programs, canDelete, onEdit }) => {
+export const ExamReport: React.FC<Props> = ({ centers, programs, canDelete, onEdit, readOnly = false }) => {
   const [filterCenter, setFilterCenter] = useState("");
   const [filterProgram, setFilterProgram] = useState("");
   const [filterExamType, setFilterExamType] = useState("");
@@ -599,10 +601,12 @@ export const ExamReport: React.FC<Props> = ({ centers, programs, canDelete, onEd
                         <Button type="button" variant="secondary" size="sm" onClick={() => printExam(ex)}>
                           PDF
                         </Button>
-                        <Button type="button" variant="secondary" size="sm" onClick={() => onEdit(ex.id)}>
-                          Edit
-                        </Button>
-                        {canDelete && (
+                        {!readOnly && (
+                          <Button type="button" variant="secondary" size="sm" onClick={() => onEdit(ex.id)}>
+                            Edit
+                          </Button>
+                        )}
+                        {canDelete && !readOnly && (
                           <Button
                             type="button"
                             variant="ghost"

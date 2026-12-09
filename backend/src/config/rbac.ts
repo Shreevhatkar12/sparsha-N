@@ -8,6 +8,7 @@ export const ROLES = {
   VOLUNTEER: 'volunteer',
   GENERAL_VOLUNTEER: 'general_volunteer',
   SEHAT: 'sehat',
+  FIELD_SUPERVISOR: 'field_supervisor',
   PARENT: 'parent',
   SHAREHOLDER: 'shareholder',
 } as const;
@@ -96,6 +97,12 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   ],
   [ROLES.SEHAT]: [
     PERMISSIONS.VIEW_DASHBOARD,
+  ],
+  // Animator / Field Supervisor: READ-ONLY monitoring of assigned centers.
+  // No manage_* permission on purpose — they cannot edit or delete.
+  [ROLES.FIELD_SUPERVISOR]: [
+    PERMISSIONS.VIEW_DASHBOARD,
+    PERMISSIONS.VIEW_REPORTS,
   ],
   [ROLES.PARENT]: [],
   [ROLES.SHAREHOLDER]: [],

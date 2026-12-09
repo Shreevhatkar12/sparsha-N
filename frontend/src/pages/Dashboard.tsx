@@ -13,6 +13,7 @@ import { AdminAnalytics } from '../components/dashboard/AdminAnalytics';
 import { SwayamPanel } from './SwayamPanel';
 import { DigitalDashboard } from './DigitalDashboard';
 import { SehatDashboard } from './SehatDashboard';
+import { FieldSupervisorDashboard } from './FieldSupervisorDashboard';
 
 const AdminDashboard: React.FC = () => {
   const currentUser = useAuthStore((s) => s.currentUser);
@@ -288,6 +289,8 @@ export const Dashboard: React.FC = () => {
     if (r === 'volunteer') return <DigitalDashboard />;
     // Sehat (health) coordinator's dashboard.
     if (r === 'sehat') return <SehatDashboard />;
+    // Animator / Field Supervisor: read-only monitoring of assigned centers.
+    if (r === 'field_supervisor') return <FieldSupervisorDashboard />;
     if (r && ['super_admin', 'center_admin', 'tech_admin'].includes(r)) {
       return <AdminDashboard />;
     }

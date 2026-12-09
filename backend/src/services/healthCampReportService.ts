@@ -50,7 +50,9 @@ const H_LABELS: Record<number, string> = {
   2: 'Health Camp 2 (Dec–May)',
 };
 
-export async function getHealthCampReport(query: Record<string, unknown>) {
+// scopeCenterIds: when set, only students of these centers are counted
+// (used for Field Supervisors — they see just their assigned centers).
+export async function getHealthCampReport(query: Record<string, unknown>, scopeCenterIds?: string[]) {
   const audience = query.audience === 'parent' ? 'parent' : 'student';
   const now = new Date();
   const defaultYear = academicStartYear(now);
@@ -105,6 +107,7 @@ export async function getHealthCampReport(query: Record<string, unknown>) {
       if (asObj(rec).absent === true) continue;
       const st = stMap.get(sid);
       if (!st) continue;
+      if (scopeCenterIds && !scopeCenterIds.includes(st.centerId)) continue;
       if (fCenter && st.centerId !== fCenter) continue;
       if (fProgram && st.programId !== fProgram) continue;
       if (fStd && (st.standard || '').trim() !== fStd) continue;
@@ -137,7 +140,7 @@ export async function getHealthCampReport(query: Record<string, unknown>) {
 
   // Filter options
   const [centers, programs, stdRows] = await Promise.all([
-    prisma.center.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+    prisma.center.findMany({ where: { isActive: true, ...(scopeCenterIds ? { id: { in: scopeCenterIds } } : {}) }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
     prisma.program.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
     prisma.student.findMany({ where: { isActive: true }, select: { standard: true }, distinct: ['standard'] }),
   ]);
