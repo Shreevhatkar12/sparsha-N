@@ -538,12 +538,23 @@ model FormSubmission {
   userAgent        String?         @map("user_agent")
   data             Json            @default("{}")
   koboSubmissionId String?
+  // Forms Hub (Kobo / Google forms): who the entry belongs to (matched from the
+  // form's Animator / Staff name against Users), push-to-Kobo state, and a
+  // pending "delete request" that an admin must accept.
+  externalRef       String?   @map("external_ref")
+  animatorName      String?   @map("animator_name")
+  animatorUserId    String?   @map("animator_user_id") @db.Uuid
+  koboSyncStatus    String?   @map("kobo_sync_status")
+  koboSyncError     String?   @map("kobo_sync_error")
+  deleteRequestedBy String?   @map("delete_requested_by") @db.Uuid
+  deleteRequestedAt DateTime? @map("delete_requested_at") @db.Timestamptz(6)
   assignment       FormAssignment? @relation(fields: [assignmentId], references: [id])
   center           Center          @relation(fields: [centerId], references: [id])
   student          Student?        @relation(fields: [studentId], references: [id])
   submittedByUser  User            @relation("UserFormSubmissions", fields: [submittedBy], references: [id])
   template         FormTemplate    @relation(fields: [templateId], references: [id])
 
+  @@index([templateId, animatorUserId])
   @@map("form_submissions")
 }
 

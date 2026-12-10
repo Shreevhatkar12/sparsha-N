@@ -2,6 +2,8 @@ import cron from 'node-cron';
 import axios from 'axios';
 import prisma from './lib/prisma.js';
 import { runFullSync } from './services/backupService.js';
+import { syncAllKoboSubmissions, rematchAnimators } from './services/kobo.service.js';
+import { retryPendingKoboEdits } from './services/formHubService.js';
 
 export function startCronJobs() {
   console.log("Starting cron jobs...");
@@ -49,6 +51,18 @@ export function startCronJobs() {
       console.log(`Auto-submitted attendance. Marked ${result.count} pending records as absent.`);
     } catch (error) {
       console.error("Error running auto-submit attendance cron job:", error);
+    }
+  });
+
+  // Forms Hub: pull new Kobo submissions, re-match animators and retry any
+  // edit that has not reached Kobo yet — every 15 minutes, best-effort.
+  cron.schedule('*/15 * * * *', async () => {
+    try {
+      await retryPendingKoboEdits();
+      const r = await syncAllKoboSubmissions();
+      if (r.count) await rematchAnimators();
+    } catch {
+      /* best-effort */
     }
   });
 

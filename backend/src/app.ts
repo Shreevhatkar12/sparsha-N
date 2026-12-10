@@ -24,6 +24,7 @@ import digitalRoutes from './routes/digitalRoutes.js';
 import sehatRoutes from './routes/sehatRoutes.js';
 import backupRoutes from './routes/backupRoutes.js';
 import healthCampReportRoutes from './routes/healthCampReportRoutes.js';
+import formHubRoutes from './routes/formHubRoutes.js';
 
 import path from "path";
 import { fileURLToPath } from "url";
@@ -77,6 +78,7 @@ app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/skills", skillRoutes);
 app.use("/api/announcements", announcementRoutes);
 app.use("/api/kobo", koboRoutes);
+app.use("/api/form-hub", formHubRoutes);
 app.use("/api/swayam", swayamRoutes);
 app.use("/api/digital", digitalRoutes);
 app.use("/api/sehat", sehatRoutes);

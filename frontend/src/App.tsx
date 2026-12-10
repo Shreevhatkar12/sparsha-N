@@ -14,7 +14,7 @@ import { Settings } from './pages/Settings';
 import { UsersAdmin } from './pages/UsersAdmin';
 import { CentersPage } from './pages/CentersPage';
 import { ProgramsPage } from './pages/ProgramsPage';
-import { FormsListPage } from './pages/Forms/FormsListPage';
+import { FormsHubPage } from './pages/Forms/FormsHubPage';
 import { FormBuilderPage } from './pages/Forms/FormBuilderPage';
 import { FormRendererPage } from './pages/Forms/FormRendererPage';
 import { FormSubmissionsPage } from './pages/Forms/FormSubmissionsPage';
@@ -108,7 +108,7 @@ function App() {
           <Route path="/careers" element={<Careers />} />
           <Route path="/exams" element={<Exams />} />
           <Route path="/reports" element={<Reports />} />
-          <Route path="/forms" element={<FormsListPage />} />
+          <Route path="/forms" element={<FormsHubPage />} />
           <Route path="/forms/:templateId/fill" element={<FormRendererPage />} />
           <Route path="/forms/:templateId/submissions" element={<FormSubmissionsPage />} />
           <Route path="/activities" element={<Activities />} />

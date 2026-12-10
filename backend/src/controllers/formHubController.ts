@@ -1,0 +1,78 @@
+import type { Request, Response, NextFunction } from "express";
+import type { JwtPayload } from "../lib/auth.js";
+import { hasAnyRole } from "../lib/auth.js";
+import { ForbiddenError } from "../lib/errors.js";
+import {
+  assignAnimator,
+  exportHubXlsx,
+  getHubSubmission,
+  getHubTable,
+  listHubForms,
+  updateHubSubmission,
+} from "../services/formHubService.js";
+import { rematchAnimators, syncAllKoboSubmissions, syncKoboForms } from "../services/kobo.service.js";
+
+type Req = Request & { user?: JwtPayload };
+const u = (req: Request) => (req as Req).user!;
+const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+
+const wrap =
+  (fn: (req: Request, res: Response) => Promise<unknown>) =>
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await fn(req, res);
+    } catch (e) {
+      next(e);
+    }
+  };
+
+const queryOf = (req: Request) => ({
+  month: str(req.query.month),
+  from: str(req.query.from),
+  to: str(req.query.to),
+  animator: str(req.query.animator),
+  q: str(req.query.q),
+  page: Number(req.query.page) || 1,
+  limit: Number(req.query.limit) || 30,
+});
+
+export const listFormsCtl = wrap(async (req, res) => res.json({ forms: await listHubForms(u(req)) }));
+export const tableCtl = wrap(async (req, res) => res.json(await getHubTable(u(req), String(req.params.formId), queryOf(req))));
+export const detailCtl = wrap(async (req, res) => res.json(await getHubSubmission(u(req), String(req.params.sid))));
+export const updateCtl = wrap(async (req, res) =>
+  res.json(await updateHubSubmission(u(req), String(req.params.sid), (req.body?.answers ?? {}) as Record<string, unknown>)),
+);
+export const assignCtl = wrap(async (req, res) =>
+  res.json(await assignAnimator(u(req), String(req.params.sid), req.body?.userId ? String(req.body.userId) : null)),
+);
+export const exportCtl = wrap(async (req, res) => {
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  const { buffer, filename } = await exportHubXlsx(
+    u(req),
+    String(req.params.formId),
+    {
+      month: str(b.month),
+      from: str(b.from),
+      to: str(b.to),
+      animator: str(b.animator),
+      q: str(b.q),
+    },
+    Array.isArray(b.ids) ? (b.ids as unknown[]).map(String) : undefined,
+  );
+  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+  res.send(buffer);
+});
+export const syncCtl = wrap(async (req, res) => {
+  const user = u(req);
+  if (!hasAnyRole(user, ["super_admin", "tech_admin", "center_admin"])) throw new ForbiddenError("Admin only");
+  try {
+    await syncKoboForms(user.userId);
+    const r = await syncAllKoboSubmissions();
+    const m = await rematchAnimators();
+    res.json({ success: true, newSubmissions: r.count, forms: r.forms, rematched: m.changed });
+  } catch (e) {
+    // show the real reason on screen instead of a generic failure
+    res.json({ success: false, message: e instanceof Error ? e.message : "Sync failed" });
+  }
+});
