@@ -76,7 +76,18 @@ function display(col: Column, raw: unknown): string {
     return parts.map(pick).join(", ");
   }
   if (typeof raw === "object") return JSON.stringify(raw);
-  return String(raw);
+  const str = String(raw);
+  // readable dates instead of 2026-12-04T15:10:00+05:30
+  if (col.type === "date" && /^\d{4}-\d{2}-\d{2}/.test(str)) {
+    const [y, m, d] = str.slice(0, 10).split("-");
+    return `${d}/${m}/${y}`;
+  }
+  if (col.type === "datetime" && /^\d{4}-\d{2}-\d{2}T/.test(str)) {
+    const dt = new Date(str);
+    if (!isNaN(dt.getTime()))
+      return dt.toLocaleString("en-IN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
+  }
+  return str;
 }
 
 const IST_MS = 5.5 * 3600 * 1000;
