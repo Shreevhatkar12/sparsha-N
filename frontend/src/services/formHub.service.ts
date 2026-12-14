@@ -98,3 +98,9 @@ export const downloadHub = async (formId: string, filters: HubFilters, ids?: str
   a.click();
   URL.revokeObjectURL(url);
 };
+
+export const getGoogleInfo = () =>
+  api.get<{ serviceAccountEmail: string | null }>('/form-hub/google/info').then((r) => r.data);
+
+export const addGoogleForm = (b: { name: string; sheetUrl: string; fillLink?: string }) =>
+  api.post<{ entries: number; questions: number }>('/form-hub/google', b).then((r) => r.data);

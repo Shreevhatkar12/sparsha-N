@@ -25,6 +25,8 @@ import {
   getHubTable,
   listHubForms,
   syncHub,
+  getGoogleInfo,
+  addGoogleForm,
   updateHubSubmission,
   type HubDetail,
   type HubFilters,
@@ -77,6 +79,41 @@ export const FormsHubPage: React.FC = () => {
   const [downloading, setDownloading] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [gOpen, setGOpen] = useState(false);
+  const [gEmail, setGEmail] = useState<string | null>(null);
+  const [gName, setGName] = useState('');
+  const [gSheet, setGSheet] = useState('');
+  const [gLink, setGLink] = useState('');
+  const [gBusy, setGBusy] = useState(false);
+  const [gErr, setGErr] = useState<string | null>(null);
+
+  const openGoogle = async () => {
+    setGOpen(true);
+    setGErr(null);
+    try {
+      setGEmail((await getGoogleInfo()).serviceAccountEmail);
+    } catch {
+      setGEmail(null);
+    }
+  };
+
+  const saveGoogle = async () => {
+    setGBusy(true);
+    setGErr(null);
+    try {
+      const r = await addGoogleForm({ name: gName, sheetUrl: gSheet, fillLink: gLink });
+      setGOpen(false);
+      setGName('');
+      setGSheet('');
+      setGLink('');
+      setNotice(`Google form added: ${r.entries} entries, ${r.questions} questions.`);
+      await loadForms();
+    } catch (e: any) {
+      setGErr(e?.response?.data?.message || e?.response?.data?.error || 'Could not add the form.');
+    } finally {
+      setGBusy(false);
+    }
+  };
 
   const [detailId, setDetailId] = useState<string | null>(null);
   const [startEditing, setStartEditing] = useState(false);
@@ -150,7 +187,7 @@ export const FormsHubPage: React.FC = () => {
         setNotice(r.message || 'Sync failed.');
         return;
       }
-      setNotice(`Sync done: ${r.newSubmissions} new entries from ${r.forms} Kobo forms.`);
+      setNotice(`Sync done: ${r.newSubmissions} new entries from ${r.forms} forms.`);
       await loadForms();
       await loadTable();
     } catch {
@@ -213,13 +250,44 @@ export const FormsHubPage: React.FC = () => {
       title="Forms"
       actions={
         isAdmin ? (
-          <Button variant="secondary" size="sm" onClick={handleSync} isLoading={syncing}>
-            <RefreshCw size={16} className={`mr-2 ${syncing ? 'animate-spin' : ''}`} />
-            Sync Kobo
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="secondary" size="sm" onClick={openGoogle}>
+              + Add Google Form
+            </Button>
+            <Button variant="secondary" size="sm" onClick={handleSync} isLoading={syncing}>
+              <RefreshCw size={16} className={`mr-2 ${syncing ? 'animate-spin' : ''}`} />
+              Sync Kobo / Google
+            </Button>
+          </div>
         ) : undefined
       }
     >
+      {gOpen && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl w-full max-w-md p-5 space-y-3">
+            <h3 className="text-lg font-semibold">Add Google Form</h3>
+            <p className="text-xs text-gray-600">
+              1) Open the form's Responses Google Sheet → Share → add this email as <b>Editor</b>:
+            </p>
+            <div className="flex gap-2 items-center">
+              <code className="flex-1 text-xs bg-gray-100 rounded px-2 py-1 break-all">{gEmail || 'Google not configured'}</code>
+              {gEmail && (
+                <button className="text-xs text-blue-600" onClick={() => navigator.clipboard?.writeText(gEmail)}>
+                  Copy
+                </button>
+              )}
+            </div>
+            <input className="w-full border rounded px-3 py-2 text-sm" placeholder="Form name" value={gName} onChange={(e) => setGName(e.target.value)} />
+            <input className="w-full border rounded px-3 py-2 text-sm" placeholder="Responses Sheet link" value={gSheet} onChange={(e) => setGSheet(e.target.value)} />
+            <input className="w-full border rounded px-3 py-2 text-sm" placeholder="Form fill link (forms.gle/...)" value={gLink} onChange={(e) => setGLink(e.target.value)} />
+            {gErr && <p className="text-sm text-red-600">{gErr}</p>}
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setGOpen(false)}>Cancel</Button>
+              <Button size="sm" onClick={saveGoogle} isLoading={gBusy}>Add</Button>
+            </div>
+          </div>
+        </div>
+      )}
       {notice && (
         <div className="mb-4 rounded-lg bg-sky-50 border border-sky-100 text-sky-800 text-sm px-3 py-2">{notice}</div>
       )}

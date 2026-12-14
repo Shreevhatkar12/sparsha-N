@@ -1,6 +1,8 @@
 import { Router } from "express";
 import { requireAuth } from "../lib/auth.js";
 import {
+  addGoogleCtl,
+  googleInfoCtl,
   assignCtl,
   detailCtl,
   exportCtl,
@@ -20,5 +22,7 @@ formHubRoutes.get("/submissions/:sid", detailCtl);
 formHubRoutes.patch("/submissions/:sid", updateCtl);
 formHubRoutes.patch("/submissions/:sid/animator", assignCtl);
 formHubRoutes.post("/sync", syncCtl);
+formHubRoutes.post("/google", addGoogleCtl);
+formHubRoutes.get("/google/info", googleInfoCtl);
 
 export default formHubRoutes;

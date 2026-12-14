@@ -3,6 +3,7 @@ import axios from 'axios';
 import prisma from './lib/prisma.js';
 import { runFullSync } from './services/backupService.js';
 import { syncAllKoboSubmissions, rematchAnimators } from './services/kobo.service.js';
+import { syncAllGoogleForms } from './services/googleFormsService.js';
 import { retryPendingKoboEdits } from './services/formHubService.js';
 
 export function startCronJobs() {
@@ -61,6 +62,7 @@ export function startCronJobs() {
       await retryPendingKoboEdits();
       const r = await syncAllKoboSubmissions();
       if (r.count) await rematchAnimators();
+      await syncAllGoogleForms();
     } catch {
       /* best-effort */
     }

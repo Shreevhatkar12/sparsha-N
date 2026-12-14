@@ -153,3 +153,13 @@ export function getSheetUrl(): string | null {
   if (!config) return null;
   return `https://docs.google.com/spreadsheets/d/${config.sheetId}/edit`;
 }
+
+/** The service account's email — people must share their Google Sheets with this address. */
+export function getServiceAccountEmail(): string | null {
+  return getConfig()?.email ?? null;
+}
+
+/** Raw Sheets API client (same service account) for the Google Forms hub. */
+export async function getSheetsApi() {
+  return (await getClient()).sheets;
+}

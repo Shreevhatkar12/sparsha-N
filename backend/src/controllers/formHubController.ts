@@ -10,6 +10,7 @@ import {
   listHubForms,
   updateHubSubmission,
 } from "../services/formHubService.js";
+import { addGoogleForm, googleInfo, syncAllGoogleForms } from "../services/googleFormsService.js";
 import { rematchAnimators, syncAllKoboSubmissions, syncKoboForms } from "../services/kobo.service.js";
 
 type Req = Request & { user?: JwtPayload };
@@ -70,9 +71,33 @@ export const syncCtl = wrap(async (req, res) => {
     await syncKoboForms(user.userId);
     const r = await syncAllKoboSubmissions();
     const m = await rematchAnimators();
-    res.json({ success: true, newSubmissions: r.count, forms: r.forms, rematched: m.changed });
+    let g = { added: 0, forms: 0 };
+    try {
+      g = await syncAllGoogleForms();
+    } catch {
+      /* google is optional */
+    }
+    res.json({ success: true, newSubmissions: r.count + g.added, forms: r.forms + g.forms, rematched: m.changed });
   } catch (e) {
     // show the real reason on screen instead of a generic failure
     res.json({ success: false, message: e instanceof Error ? e.message : "Sync failed" });
   }
+});
+
+export const addGoogleCtl = wrap(async (req, res) => {
+  const user = u(req);
+  if (!hasAnyRole(user, ["super_admin", "tech_admin", "center_admin"])) throw new ForbiddenError("Admin only");
+  const b = (req.body || {}) as Record<string, unknown>;
+  const r = await addGoogleForm(user.userId, {
+    name: String(b.name ?? ""),
+    sheetUrl: String(b.sheetUrl ?? ""),
+    fillLink: b.fillLink ? String(b.fillLink) : "",
+  });
+  res.json({ success: true, ...r });
+});
+
+export const googleInfoCtl = wrap(async (req, res) => {
+  const user = u(req);
+  if (!hasAnyRole(user, ["super_admin", "tech_admin", "center_admin"])) throw new ForbiddenError("Admin only");
+  res.json(googleInfo());
 });

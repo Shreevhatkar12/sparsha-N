@@ -5,6 +5,7 @@ import { hasAnyRole } from "../lib/auth.js";
 import type { JwtPayload } from "../lib/auth.js";
 import { ForbiddenError, NotFoundError, ValidationError } from "../lib/errors.js";
 import { koboClient } from "./kobo.service.js";
+import { pushGoogleEdit } from "./googleFormsService.js";
 
 // ----------------------------------------------------------------------
 // FORMS HUB — Kobo (and later Google) forms shown as "question → answer"
@@ -307,12 +308,24 @@ export async function updateHubSubmission(user: JwtPayload, submissionId: string
   if (!Object.keys(changes).length) return { id: sub.id, changed: 0, syncStatus: sub.koboSyncStatus || "" };
 
   const isKobo = sub.template.externalSource === "kobo" && sub.koboSubmissionId && sub.template.externalId;
+  const isGoogle = sub.template.externalSource === "google" && !!sub.externalRef;
   // save in the app first — an edit is never lost, even if Kobo is down
   await prisma.formSubmission.update({
     where: { id: sub.id },
-    data: { data: data as Prisma.InputJsonValue, ...(isKobo ? { koboSyncStatus: "pending", koboSyncError: null } : {}) },
+    data: { data: data as Prisma.InputJsonValue, ...(isKobo || isGoogle ? { koboSyncStatus: "pending", koboSyncError: null } : {}) },
   });
 
+  if (isGoogle) {
+    try {
+      await pushGoogleEdit(sub.templateId, sub.externalRef as string, changes);
+      await prisma.formSubmission.update({ where: { id: sub.id }, data: { koboSyncStatus: "synced", koboSyncError: null } });
+      return { id: sub.id, changed: Object.keys(changes).length, syncStatus: "synced" };
+    } catch (e: any) {
+      const msg = String(e?.message || "Google Sheet rejected the edit").slice(0, 300);
+      await prisma.formSubmission.update({ where: { id: sub.id }, data: { koboSyncStatus: "failed", koboSyncError: msg } });
+      return { id: sub.id, changed: Object.keys(changes).length, syncStatus: "failed", error: msg };
+    }
+  }
   if (!isKobo) return { id: sub.id, changed: Object.keys(changes).length, syncStatus: "" };
 
   try {
