@@ -3,6 +3,7 @@ import { HeartPulse } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, LabelList } from 'recharts';
 import api from '../../services/api';
 import { Card } from '../ui/Card';
+import { HealthCampTable } from './HealthCampTable';
 
 type Grp = { shiksha: number; sanskar: number; swayam: number; other: number };
 
@@ -191,5 +192,6 @@ export const HealthCampReport: React.FC = () => (
       <ReportCard audience="student" />
       <ReportCard audience="parent" />
     </div>
+    <HealthCampTable />
   </div>
 );

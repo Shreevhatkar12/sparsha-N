@@ -162,3 +162,113 @@ export async function getHealthCampReport(query: Record<string, unknown>, scopeC
     },
   };
 }
+
+// ----------------------------------------------------------------------
+// Camp-wise table: every health camp with its PRESENT count (and the names),
+// filterable by year, quarter, camp type, center, program, std, gender,
+// audience and student name. Updates automatically as camps are filled.
+// ----------------------------------------------------------------------
+export async function getHealthCampTable(query: Record<string, unknown>, scopeCenterIds?: string[]) {
+  const aud = ['student', 'parent'].includes(String(query.audience)) ? String(query.audience) : '';
+  const defaultYear = academicStartYear(new Date());
+  const year = /^\d{4}$/.test(String(query.year ?? '')) ? Number(query.year) : defaultYear;
+  const quarter = Number(query.quarter) >= 1 && Number(query.quarter) <= 4 ? Number(query.quarter) : null;
+  const fType = String(query.campType ?? '').trim();
+  const fCenter = String(query.centerId ?? '') || undefined;
+  const fProgram = String(query.programId ?? '') || undefined;
+  const fStd = String(query.standard ?? '').trim() || undefined;
+  const fGender = ['male', 'female', 'other'].includes(String(query.gender)) ? String(query.gender) : undefined;
+  const needle = String(query.q ?? '').trim().toLowerCase();
+  const studentFiltered = !!(fCenter || fProgram || fStd || fGender || needle);
+
+  const tpl = await prisma.formTemplate.findFirst({ where: { name: TEMPLATE } });
+  const subs = tpl
+    ? await prisma.formSubmission.findMany({ where: { templateId: tpl.id }, select: { id: true, data: true } })
+    : [];
+
+  type Raw = { id: string; date: Date; campType: string; hospital: string; audience: string; records: Record<string, unknown> };
+  const raws: Raw[] = [];
+  const years = new Set<number>([defaultYear]);
+  const types = new Set<string>();
+  for (const s of subs) {
+    const d = asObj(s.data);
+    if (d.sehatCamp !== true) continue;
+    const date = new Date(String(d.date ?? ''));
+    if (Number.isNaN(date.getTime())) continue;
+    years.add(academicStartYear(date));
+    const campType = String(d.campType ?? '').trim() || 'Health Camp';
+    types.add(campType);
+    if (academicStartYear(date) !== year) continue;
+    const audience = String(d.audience ?? 'student');
+    if (aud && audience !== aud) continue;
+    if (fType && campType !== fType) continue;
+    if (quarter && quarterOf(date) !== quarter) continue;
+    raws.push({ id: s.id, date, campType, hospital: String(d.hospital ?? ''), audience, records: asObj(d.records) });
+  }
+
+  const ids = Array.from(new Set(raws.flatMap((c) => Object.keys(c.records))));
+  const students = ids.length
+    ? await prisma.student.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, fullName: true, standard: true, gender: true, centerId: true, programId: true, center: { select: { name: true } }, program: { select: { name: true } } },
+      })
+    : [];
+  const stMap = new Map(students.map((s) => [s.id, s] as const));
+
+  const camps = raws
+    .map((c) => {
+      const present: { name: string; center: string; std: string; program: string; gender: string }[] = [];
+      for (const [sid, rec] of Object.entries(c.records)) {
+        if (asObj(rec).absent === true) continue;
+        const st = stMap.get(sid);
+        if (!st) continue;
+        if (scopeCenterIds && !scopeCenterIds.includes(st.centerId)) continue;
+        if (fCenter && st.centerId !== fCenter) continue;
+        if (fProgram && st.programId !== fProgram) continue;
+        if (fStd && (st.standard || '').trim() !== fStd) continue;
+        if (fGender && st.gender !== fGender) continue;
+        if (needle && !st.fullName.toLowerCase().includes(needle)) continue;
+        present.push({
+          name: st.fullName,
+          center: st.center?.name || '',
+          std: st.standard || '',
+          program: st.program?.name || '',
+          gender: st.gender || '',
+        });
+      }
+      present.sort((a, b) => a.center.localeCompare(b.center) || a.name.localeCompare(b.name));
+      return {
+        id: c.id,
+        campType: c.campType,
+        hospital: c.hospital,
+        audience: c.audience,
+        date: c.date.toISOString(),
+        quarter: quarterOf(c.date),
+        present: present.length,
+        students: present,
+      };
+    })
+    .filter((c) => !studentFiltered || c.present > 0)
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  const [centers, programs, stdRows] = await Promise.all([
+    prisma.center.findMany({ where: { isActive: true, ...(scopeCenterIds ? { id: { in: scopeCenterIds } } : {}) }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+    prisma.program.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+    prisma.student.findMany({ where: { isActive: true }, select: { standard: true }, distinct: ['standard'] }),
+  ]);
+
+  return {
+    year,
+    yearLabel: `${year}-${String(year + 1).slice(-2)}`,
+    totalCamps: camps.length,
+    totalPresent: camps.reduce((a, c) => a + c.present, 0),
+    camps,
+    filterOptions: {
+      years: Array.from(years).sort((a, b) => b - a).map((y) => ({ value: y, label: `${y}-${String(y + 1).slice(-2)}` })),
+      campTypes: Array.from(types).sort(),
+      centers,
+      programs,
+      standards: stdRows.map((r) => r.standard).filter((x): x is string => !!x && x.trim() !== '').sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+    },
+  };
+}
