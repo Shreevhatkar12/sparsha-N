@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageWrapper } from '../components/layout/PageWrapper';
-import { downloadCampSheet } from '../utils/sehatExport';
+import { downloadCampSheets } from '../utils/sehatExport';
 import { HealthCampReport } from '../components/dashboard/HealthCampReport';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -163,6 +163,26 @@ export const SehatCampsPage: React.FC = () => {
     }
     setError(null);
     setMode('form');
+  };
+
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [dlBusy, setDlBusy] = useState(false);
+  const togglePick = (id: string) =>
+    setPicked((cur) => {
+      const n = new Set(cur);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const downloadPicked = async () => {
+    setDlBusy(true);
+    try {
+      await downloadCampSheets(camps.filter((x) => picked.has(x.id)));
+    } catch {
+      setError('Download failed. Please try again.');
+    } finally {
+      setDlBusy(false);
+    }
   };
 
   const openFill = async (id: string) => {
@@ -450,11 +470,25 @@ export const SehatCampsPage: React.FC = () => {
             />
           ) : (
             <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-3 text-sm">
+                <label className="flex items-center gap-2 text-neutral-700">
+                  <input
+                    type="checkbox"
+                    checked={camps.length > 0 && picked.size === camps.length}
+                    onChange={(e) => setPicked(e.target.checked ? new Set(camps.map((x) => x.id)) : new Set())}
+                  />
+                  Select all
+                </label>
+                <Button type="button" variant="secondary" size="sm" disabled={picked.size === 0} isLoading={dlBusy} onClick={() => void downloadPicked()}>
+                  <Download size={14} className="mr-1" /> Download selected ({picked.size})
+                </Button>
+              </div>
               {camps.map((c) => (
                 <Card key={c.id} className="!p-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
+                        <input type="checkbox" checked={picked.has(c.id)} onChange={() => togglePick(c.id)} aria-label="Select camp" />
                         <span className="font-semibold text-neutral-900">{c.campType}</span>
                         <span
                           className={`text-[10px] px-2 py-0.5 rounded-full font-semibold uppercase ${
@@ -499,7 +533,7 @@ export const SehatCampsPage: React.FC = () => {
                         type="button"
                         variant="secondary"
                         size="sm"
-                        onClick={() => void downloadCampSheet(c).catch(() => setError('Download failed. Please try again.'))}
+                        onClick={() => void downloadCampSheets([c]).catch(() => setError('Download failed. Please try again.'))}
                         title="Download present / absent sheet (Excel)"
                       >
                         <Download size={14} />
