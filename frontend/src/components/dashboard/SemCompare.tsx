@@ -12,10 +12,21 @@ const GROUPS: Array<{ key: Group; label: string }> = [
 // Sem Baseline vs Sem Endline — average % per subject, so improvement is
 // easy to see. Follows the dashboard filters; the small toggle narrows it
 // to one program.
+type SemSel = "overall" | "sem1" | "sem2";
+const SEMS: Array<{ key: SemSel; label: string }> = [
+  { key: "overall", label: "Overall" },
+  { key: "sem1", label: "Sem 1" },
+  { key: "sem2", label: "Sem 2" },
+];
+
 export const SemCompare: React.FC<{ data?: SemCompareData }> = ({ data }) => {
   const [group, setGroup] = useState<Group>("all");
+  const [sem, setSem] = useState<SemSel>("overall");
+  const set = sem === "overall" ? data : data?.[sem];
+  const title =
+    sem === "overall" ? "Sem Baseline vs Sem Endline (Sem 1 + Sem 2)" : `Sem ${sem === "sem1" ? 1 : 2} Baseline vs Sem ${sem === "sem1" ? 1 : 2} Endline`;
   const [view, setView] = useState<"graph" | "table">("graph");
-  const rows = data?.[group] ?? [];
+  const rows = set?.[group] ?? [];
   const hasData = rows.some((r) => r.baseline !== null || r.endline !== null);
   const chart = rows.map((r) => ({ subject: r.subject, Baseline: r.baseline ?? 0, Endline: r.endline ?? 0 }));
   const pill = (active: boolean) =>
@@ -25,10 +36,17 @@ export const SemCompare: React.FC<{ data?: SemCompareData }> = ({ data }) => {
     <div className="rounded-2xl bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="font-bold text-neutral-900">Sem Baseline vs Sem Endline</h3>
-          <p className="mt-1 text-[11px] font-medium text-neutral-400">Average % per subject — see the improvement</p>
+          <h3 className="font-bold text-neutral-900">{title}</h3>
+          <p className="mt-1 text-[11px] font-medium text-neutral-400">Average % per subject — full academic year (June to May), not limited to the selected month</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex overflow-hidden rounded-lg border border-neutral-200">
+            {SEMS.map((x) => (
+              <button key={x.key} type="button" className={pill(sem === x.key)} onClick={() => setSem(x.key)}>
+                {x.label}
+              </button>
+            ))}
+          </div>
           <div className="inline-flex overflow-hidden rounded-lg border border-neutral-200">
             {GROUPS.map((g) => (
               <button key={g.key} type="button" className={pill(group === g.key)} onClick={() => setGroup(g.key)}>
@@ -44,7 +62,7 @@ export const SemCompare: React.FC<{ data?: SemCompareData }> = ({ data }) => {
       </div>
 
       {!hasData ? (
-        <p className="mt-6 text-sm text-neutral-500">No Sem Baseline / Endline marks for this selection.</p>
+        <p className="mt-6 text-sm text-neutral-500">No Baseline / Endline marks for this selection.</p>
       ) : view === "graph" ? (
         <div className="mt-4" style={{ width: "100%", height: 300 }}>
           <ResponsiveContainer>

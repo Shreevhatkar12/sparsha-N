@@ -32,10 +32,14 @@ export interface SemCompareRow {
   baselineStudents: number;
   endlineStudents: number;
 }
-export interface SemCompareData {
+export interface SemCompareSet {
   all: SemCompareRow[];
   sanskar: SemCompareRow[];
   swayam: SemCompareRow[];
+}
+export interface SemCompareData extends SemCompareSet {
+  sem1?: SemCompareSet;
+  sem2?: SemCompareSet;
 }
 
 export interface AipParticipationData {

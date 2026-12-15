@@ -1873,6 +1873,10 @@ export async function getAdminAnalytics(user: JwtPayload, query: any) {
   const SEM_SUBJECTS = ["English", "Maths", "EVS/Science", "Overall"];
   const semSubj = (name: string): string | null =>
     /eng/i.test(name) ? "English" : /math/i.test(name) ? "Maths" : /sci|evs/i.test(name) ? "EVS/Science" : null;
+  const nowD = new Date();
+  const acY = nowD.getUTCMonth() >= 5 ? nowD.getUTCFullYear() : nowD.getUTCFullYear() - 1;
+  const acStart = new Date(Date.UTC(acY, 5, 1));
+  const acEnd = new Date(Date.UTC(acY + 1, 5, 1));
   type SemAcc = { obt: number; max: number; sids: Set<string> };
   const semAcc = new Map<string, SemAcc>();
   const semKey = (g: string, s: string, k: string) => `${g}|${s}|${k}`;
@@ -1881,15 +1885,20 @@ export async function getAdminAnalytics(user: JwtPayload, query: any) {
     const t = sc.exam?.examType || "";
     const kind = /^sem\s*baseline/i.test(t) ? "baseline" : /^sem\s*endline/i.test(t) ? "endline" : null;
     if (!kind) continue;
+    // month/year filter is not applied; only the current academic year (June -> May) counts
     const when = sc.exam?.examDate ?? sc.exam?.createdAt;
-    if (when && (when < start || when >= end)) continue;
+    if (when && (when < acStart || when >= acEnd)) continue;
     const max = sc.subject ? Number(sc.subject.maxMarks) : 0;
     if (!max) continue;
     const st = studentById.get(sc.studentId);
     if (!st) continue;
     const grp = st.programId ? progGroup.get(st.programId) : undefined;
     const subj = semSubj(sc.subject?.name || "");
-    for (const g of grp ? ["all", grp] : ["all"]) {
+    const semNo = (t.match(/^sem\s*(?:baseline|endline)\s*(\d)/i) || [])[1];
+    const groups = grp ? ["all", grp] : ["all"];
+    // "all" = both semesters together; "s1"/"s2" = only that semester's baseline+endline
+    const keys = semNo === "1" || semNo === "2" ? [...groups, ...groups.map((x) => `s${semNo}:${x}`)] : groups;
+    for (const g of keys) {
       for (const sj of subj ? ["Overall", subj] : ["Overall"]) {
         const k = semKey(g, sj, kind);
         const a = semAcc.get(k) ?? { obt: 0, max: 0, sids: new Set<string>() };
@@ -1915,7 +1924,12 @@ export async function getAdminAnalytics(user: JwtPayload, query: any) {
         endlineStudents: e ? e.sids.size : 0,
       };
     });
-  const semCompare = { all: semRows("all"), sanskar: semRows("sanskar"), swayam: semRows("swayam") };
+  const semSet = (pre: string) => ({
+    all: semRows(`${pre}all`),
+    sanskar: semRows(`${pre}sanskar`),
+    swayam: semRows(`${pre}swayam`),
+  });
+  const semCompare = { ...semSet(""), sem1: semSet("s1:"), sem2: semSet("s2:") };
 
   return {
     scope: isSuper ? "all" : "centers",

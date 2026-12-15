@@ -332,6 +332,9 @@ export const AdminAnalytics: React.FC = () => {
         )}
       </SectionCard>
 
+      {/* Sem Baseline vs Sem Endline (Overall / Sem 1 / Sem 2) */}
+      <SemCompare data={data.semCompare} />
+
       {/* Holistic Development — AIP topic calendar + baseline/endline impact */}
       <HolisticDevelopment periodVal={periodVal} centerId={centerId.length === 1 ? centerId[0] : ""} />
 
@@ -512,9 +515,6 @@ export const AdminAnalytics: React.FC = () => {
           />
         )}
       </SectionCard>
-
-      {/* Sem Baseline vs Sem Endline */}
-      <SemCompare data={data.semCompare} />
 
       {/* Teacher-wise summary */}
       <SectionCard title="Teacher-wise Summary" subtitle="Each teacher\u2019s students / attendance / exams / activities">
