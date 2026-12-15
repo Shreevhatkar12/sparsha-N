@@ -314,3 +314,54 @@ export async function pushGoogleEdit(templateId: string, ref: string, changes: R
 export function googleInfo() {
   return { serviceAccountEmail: getServiceAccountEmail() };
 }
+
+// Remove the entry's row from the Google Sheet (row is found by its Timestamp).
+export async function deleteGoogleRow(templateId: string, ref: string) {
+  const t = await prisma.formTemplate.findUnique({ where: { id: templateId } });
+  const meta = (t?.schema as any)?.meta;
+  if (!t || !meta?.sheetId) throw new Error("Google form is not configured");
+  const sheets = await getSheetsApi();
+  const colA = await sheets.spreadsheets.values.get({
+    spreadsheetId: meta.sheetId,
+    range: `${quote(meta.tab)}!A1:A`,
+    valueRenderOption: "UNFORMATTED_VALUE",
+    dateTimeRenderOption: "SERIAL_NUMBER",
+  });
+  const col = (colA.data.values ?? []) as unknown[][];
+  const [serialStr, nth] = ref.split("#");
+  let seen = 0;
+  let rowNumber = -1;
+  for (let i = 1; i < col.length; i++) {
+    const v = col[i]?.[0];
+    if (v !== undefined && v !== "" && String(v) === serialStr) {
+      seen++;
+      if (seen === Number(nth)) {
+        rowNumber = i + 1;
+        break;
+      }
+    }
+  }
+  if (rowNumber < 0) return; // already gone from the Sheet
+
+  const book = await sheets.spreadsheets.get({ spreadsheetId: meta.sheetId, fields: "sheets.properties(sheetId,title)" });
+  const gid = (book.data.sheets ?? []).find((x) => x.properties?.title === meta.tab)?.properties?.sheetId;
+  if (gid === undefined || gid === null) throw new Error("Sheet tab not found");
+  await sheets.spreadsheets.batchUpdate({
+    spreadsheetId: meta.sheetId,
+    requestBody: {
+      requests: [{ deleteDimension: { range: { sheetId: gid, dimension: "ROWS", startIndex: rowNumber - 1, endIndex: rowNumber } } }],
+    },
+  });
+
+  // entries with the same timestamp that sat below it move up one place
+  const same = await prisma.formSubmission.findMany({
+    where: { templateId, externalRef: { startsWith: `${serialStr}#` } },
+    select: { id: true, externalRef: true },
+  });
+  for (const r of same) {
+    const k = Number(String(r.externalRef).split("#")[1]);
+    if (k > Number(nth)) {
+      await prisma.formSubmission.update({ where: { id: r.id }, data: { externalRef: `${serialStr}#${k - 1}` } });
+    }
+  }
+}

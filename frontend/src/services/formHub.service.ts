@@ -18,6 +18,7 @@ export type HubRow = {
   animatorName: string;
   animatorMatched: boolean;
   syncStatus: string;
+  deleteRequested: boolean;
   answers: Record<string, string>;
 };
 
@@ -31,6 +32,7 @@ export type HubTable = {
   isAdmin: boolean;
   animators: { id: string; name: string; count: number }[];
   unmatched: number;
+  deleteRequests: number;
 };
 
 export type HubFilters = {
@@ -39,6 +41,7 @@ export type HubFilters = {
   to?: string;
   animator?: string;
   q?: string;
+  requests?: string;
 };
 
 export type HubDetail = {
@@ -104,3 +107,12 @@ export const getGoogleInfo = () =>
 
 export const addGoogleForm = (b: { name: string; sheetUrl: string; fillLink?: string }) =>
   api.post<{ entries: number; questions: number }>('/form-hub/google', b).then((r) => r.data);
+
+export const requestHubDelete = (sid: string) =>
+  api.post(`/form-hub/submissions/${sid}/delete-request`).then((r) => r.data);
+
+export const rejectHubDelete = (sid: string) =>
+  api.post(`/form-hub/submissions/${sid}/delete-reject`).then((r) => r.data);
+
+export const deleteHubEntry = (sid: string) =>
+  api.delete(`/form-hub/submissions/${sid}`).then((r) => r.data);

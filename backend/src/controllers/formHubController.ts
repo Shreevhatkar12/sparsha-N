@@ -4,6 +4,9 @@ import { hasAnyRole } from "../lib/auth.js";
 import { ForbiddenError } from "../lib/errors.js";
 import {
   assignAnimator,
+  deleteHubSubmission,
+  rejectHubDelete,
+  requestHubDelete,
   exportHubXlsx,
   getHubSubmission,
   getHubTable,
@@ -33,6 +36,7 @@ const queryOf = (req: Request) => ({
   to: str(req.query.to),
   animator: str(req.query.animator),
   q: str(req.query.q),
+  requests: str(req.query.requests),
   page: Number(req.query.page) || 1,
   limit: Number(req.query.limit) || 30,
 });
@@ -101,3 +105,7 @@ export const googleInfoCtl = wrap(async (req, res) => {
   if (!hasAnyRole(user, ["super_admin", "tech_admin", "center_admin"])) throw new ForbiddenError("Admin only");
   res.json(googleInfo());
 });
+
+export const requestDeleteCtl = wrap(async (req, res) => res.json(await requestHubDelete(u(req), String(req.params.sid))));
+export const rejectDeleteCtl = wrap(async (req, res) => res.json(await rejectHubDelete(u(req), String(req.params.sid))));
+export const deleteCtl = wrap(async (req, res) => res.json(await deleteHubSubmission(u(req), String(req.params.sid))));

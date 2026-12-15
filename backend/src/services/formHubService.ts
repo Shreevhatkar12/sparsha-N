@@ -5,7 +5,7 @@ import { hasAnyRole } from "../lib/auth.js";
 import type { JwtPayload } from "../lib/auth.js";
 import { ForbiddenError, NotFoundError, ValidationError } from "../lib/errors.js";
 import { koboClient } from "./kobo.service.js";
-import { pushGoogleEdit } from "./googleFormsService.js";
+import { deleteGoogleRow, pushGoogleEdit } from "./googleFormsService.js";
 
 // ----------------------------------------------------------------------
 // FORMS HUB — Kobo (and later Google) forms shown as "question → answer"
@@ -100,6 +100,7 @@ type TableQuery = {
   to?: string;
   animator?: string;
   q?: string;
+  requests?: string;
   page?: number;
   limit?: number;
 };
@@ -172,6 +173,7 @@ async function filteredRows(user: JwtPayload, templateId: string, query: TableQu
   const range = dateRange(query);
   const where: Prisma.FormSubmissionWhereInput = {
     ...scopeWhere(user, templateId),
+    ...(isAdminUser(user) && query.requests ? { deleteRequestedAt: { not: null } } : {}),
     ...(range.gte || range.lt ? { submittedAt: { ...(range.gte ? { gte: range.gte } : {}), ...(range.lt ? { lt: range.lt } : {}) } } : {}),
     ...(isAdminUser(user) && query.animator
       ? query.animator === "unmatched"
@@ -192,6 +194,7 @@ async function filteredRows(user: JwtPayload, templateId: string, query: TableQu
       animatorName: s.animatorName || "",
       animatorMatched: !!s.animatorUserId,
       syncStatus: s.koboSyncStatus || "",
+      deleteRequested: !!s.deleteRequestedAt,
       answers,
     };
   });
@@ -215,7 +218,9 @@ export async function getHubTable(user: JwtPayload, templateId: string, query: T
   const admin = isAdminUser(user);
   let animators: { id: string; name: string; count: number }[] = [];
   let unmatched = 0;
+  let deleteRequests = 0;
   if (admin) {
+    deleteRequests = await prisma.formSubmission.count({ where: { templateId, deleteRequestedAt: { not: null } } });
     const g = await prisma.formSubmission.groupBy({
       by: ["animatorUserId"],
       where: { templateId },
@@ -241,6 +246,7 @@ export async function getHubTable(user: JwtPayload, templateId: string, query: T
     isAdmin: admin,
     animators,
     unmatched,
+    deleteRequests,
   };
 }
 
@@ -407,4 +413,46 @@ export async function exportHubXlsx(user: JwtPayload, templateId: string, query:
   }
   const buffer = Buffer.from(await wb.xlsx.writeBuffer());
   return { buffer, filename: `${template.name.replace(/[^\p{L}\p{N}]+/gu, "_").slice(0, 40) || "form"}.xlsx` };
+}
+
+// ── 5. delete: animator asks, admin accepts ────────────────────────────
+export async function requestHubDelete(user: JwtPayload, submissionId: string) {
+  const sub = await getOwnedSubmission(user, submissionId);
+  await prisma.formSubmission.update({
+    where: { id: sub.id },
+    data: { deleteRequestedBy: user.userId, deleteRequestedAt: new Date() },
+  });
+  return { id: sub.id, requested: true };
+}
+
+export async function rejectHubDelete(user: JwtPayload, submissionId: string) {
+  if (!isAdminUser(user)) throw new ForbiddenError("Admin only");
+  await getOwnedSubmission(user, submissionId);
+  await prisma.formSubmission.update({
+    where: { id: submissionId },
+    data: { deleteRequestedBy: null, deleteRequestedAt: null },
+  });
+  return { id: submissionId, requested: false };
+}
+
+// Admin only. Removes the entry from Kobo / the Google Sheet first, then from
+// the app — if the other side refuses, nothing is deleted and the reason is shown.
+export async function deleteHubSubmission(user: JwtPayload, submissionId: string) {
+  if (!isAdminUser(user)) throw new ForbiddenError("Only an admin can delete an entry");
+  const sub = await getOwnedSubmission(user, submissionId);
+  const src = sub.template.externalSource;
+  try {
+    if (src === "kobo" && sub.koboSubmissionId && sub.template.externalId) {
+      await koboClient.delete(`/api/v2/assets/${sub.template.externalId}/data/${sub.koboSubmissionId}/`);
+    } else if (src === "google" && sub.externalRef) {
+      await deleteGoogleRow(sub.templateId, sub.externalRef);
+    }
+  } catch (e: any) {
+    if (e?.response?.status !== 404) {
+      const msg = String(e?.response?.data?.detail || e?.message || "unknown error").slice(0, 250);
+      throw new ValidationError(`Could not delete in ${src === "kobo" ? "Kobo" : "Google Sheet"} (${msg}). Nothing was deleted.`);
+    }
+  }
+  await prisma.formSubmission.delete({ where: { id: sub.id } });
+  return { id: sub.id, deleted: true };
 }

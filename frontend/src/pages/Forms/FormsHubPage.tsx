@@ -9,6 +9,7 @@ import {
   Eye,
   FileSpreadsheet,
   Pencil,
+  Trash2,
   RefreshCw,
   Search,
   AlertTriangle,
@@ -26,6 +27,9 @@ import {
   listHubForms,
   syncHub,
   getGoogleInfo,
+  requestHubDelete,
+  rejectHubDelete,
+  deleteHubEntry,
   addGoogleForm,
   updateHubSubmission,
   type HubDetail,
@@ -112,6 +116,38 @@ export const FormsHubPage: React.FC = () => {
       setGErr(e?.response?.data?.message || e?.response?.data?.error || 'Could not add the form.');
     } finally {
       setGBusy(false);
+    }
+  };
+
+  const handleDelete = async (r: { id: string; deleteRequested: boolean }) => {
+    try {
+      if (isAdmin) {
+        const ok = window.confirm(
+          r.deleteRequested
+            ? 'Accept the delete request? This entry will be deleted from the app AND from Kobo / Google Sheet.'
+            : 'Delete this entry from the app AND from Kobo / Google Sheet? This cannot be undone.',
+        );
+        if (!ok) return;
+        await deleteHubEntry(r.id);
+        setNotice('Entry deleted.');
+      } else {
+        if (!window.confirm('Send a delete request to the admin?')) return;
+        await requestHubDelete(r.id);
+        setNotice('Delete request sent to admin.');
+      }
+      await loadForms();
+      await loadTable();
+    } catch (e: any) {
+      setNotice(e?.response?.data?.message || e?.response?.data?.error || 'Could not complete. Please try again.');
+    }
+  };
+
+  const handleReject = async (id: string) => {
+    try {
+      await rejectHubDelete(id);
+      await loadTable();
+    } catch {
+      setNotice('Could not reject. Please try again.');
     }
   };
 
@@ -462,6 +498,16 @@ export const FormsHubPage: React.FC = () => {
                       </select>
                     </label>
                   )}
+                  {isAdmin && !!table?.deleteRequests && (
+                    <Button
+                      variant={filters.requests ? 'primary' : 'secondary'}
+                      size="sm"
+                      type="button"
+                      onClick={() => setFilter({ requests: filters.requests ? undefined : '1' })}
+                    >
+                      Delete requests ({table.deleteRequests})
+                    </Button>
+                  )}
                   <label className="flex-1 min-w-[160px] text-[10px] font-bold uppercase tracking-wider text-neutral-400">
                     Search
                     <div className="relative mt-1">
@@ -497,7 +543,7 @@ export const FormsHubPage: React.FC = () => {
                             <th className="px-3 py-2 w-9">
                               <input type="checkbox" checked={allOnPage} onChange={toggleAll} aria-label="Select all on page" />
                             </th>
-                            <th className="px-2 py-2 w-[72px]" />
+                            <th className="px-2 py-2 w-[110px]" />
                             <th className="px-3 py-2 font-bold text-xs text-neutral-600 whitespace-nowrap">Submitted</th>
                             <th className="px-3 py-2 font-bold text-xs text-neutral-600 whitespace-nowrap">Animator</th>
                             {table.columns.map((c) => (
@@ -547,9 +593,34 @@ export const FormsHubPage: React.FC = () => {
                                 >
                                   <Pencil size={16} />
                                 </button>
+                                {isAdmin || !r.deleteRequested ? (
+                                  <button
+                                    type="button"
+                                    title={isAdmin ? (r.deleteRequested ? 'Accept delete request' : 'Delete') : 'Request delete'}
+                                    className="p-1.5 rounded text-red-600 hover:bg-red-50"
+                                    onClick={() => void handleDelete(r)}
+                                  >
+                                    <Trash2 size={16} />
+                                  </button>
+                                ) : null}
+                                {isAdmin && r.deleteRequested && (
+                                  <button
+                                    type="button"
+                                    title="Reject delete request"
+                                    className="px-1.5 py-1 rounded text-[10px] font-bold text-neutral-600 hover:bg-neutral-100"
+                                    onClick={() => void handleReject(r.id)}
+                                  >
+                                    Reject
+                                  </button>
+                                )}
                               </td>
                               <td className="px-3 py-2 whitespace-nowrap text-neutral-700">
                                 {fmt(r.submittedAt)}
+                                {r.deleteRequested && (
+                                  <span className="ml-2 rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-600">
+                                    {isAdmin ? 'Delete requested' : 'Delete pending'}
+                                  </span>
+                                )}
                                 {r.syncStatus === 'failed' || r.syncStatus === 'pending' ? (
                                   <span title="Edit not yet in Kobo — will retry" className="ml-1 text-amber-600">
                                     ●
