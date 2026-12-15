@@ -43,6 +43,18 @@ export async function getDashboardSummary(user: JwtPayload) {
 
   const centerIds = centerScope ? user.centerIds : totalCentersList.map((c: any) => c.id);
 
+  // Attendance Rate and Growth Index are monitored ONLY for Shiksha, Sanskar
+  // and Swayam (not Swayam 2 etc.) and never for the "Out of Center" bucket.
+  const allProgs = await prisma.program.findMany({ select: { id: true, name: true } });
+  const trackedProgramIds = allProgs
+    .filter((p: any) => ["shiksha", "sanskar", "swayam"].includes((p.name || "").toLowerCase().trim()))
+    .map((p: any) => p.id);
+  const outCenterIds = totalCentersList
+    .filter((c: any) => /out\s*of\s*cent/i.test(c.name || ""))
+    .map((c: any) => c.id);
+  const trackedStudent = { isActive: true, programId: { in: trackedProgramIds } };
+  const notOutCenter = outCenterIds.length ? { centerId: { notIn: outCenterIds } } : {};
+
   // Current calendar month window — used for both the top "Attendance
   // Rate" KPI and the Growth Index, so the two never show different
   // numbers on the same page. Holiday sessions (Sunday / official
@@ -61,7 +73,7 @@ export async function getDashboardSummary(user: JwtPayload) {
     // rate for this specific center
     const cAtt = await prisma.attendanceRecord.groupBy({
       by: ['status'],
-      where: { centerId: center.id, student: { isActive: true }, session: { isHoliday: false } },
+      where: { centerId: center.id, student: trackedStudent, session: { isHoliday: false }, ...(outCenterIds.includes(center.id) ? { id: { in: [] } } : {}) },
       _count: { status: true },
     });
     let cp = 0, cl = 0, ct = 0;
@@ -140,8 +152,8 @@ export async function getDashboardSummary(user: JwtPayload) {
   const monthlyAttendanceGroups = await prisma.attendanceRecord.groupBy({
     by: ['status'],
     where: {
-      centerId: centerScope,
-      student: { isActive: true },
+      AND: [{ centerId: centerScope }, notOutCenter],
+      student: trackedStudent,
       session: { sessionDate: { gte: firstOfMonth }, isHoliday: false }
     },
     _count: { status: true },
@@ -161,7 +173,8 @@ export async function getDashboardSummary(user: JwtPayload) {
 
   const monthlyExamScores = await prisma.examScore.findMany({
     where: {
-      centerId: centerScope,
+      AND: [{ centerId: centerScope }, notOutCenter],
+      student: trackedStudent,
       isAbsent: false,
       marks: { not: null },
       // Growth Index exam part = Sem Endline results of the current

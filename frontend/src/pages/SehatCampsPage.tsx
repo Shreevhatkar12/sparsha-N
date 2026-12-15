@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageWrapper } from '../components/layout/PageWrapper';
+import { downloadCampSheet } from '../utils/sehatExport';
 import { HealthCampReport } from '../components/dashboard/HealthCampReport';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -30,6 +31,7 @@ import {
   Trash2,
   Stethoscope,
   Users,
+  Download,
 } from 'lucide-react';
 
 const CAMP_TYPES = [
@@ -492,6 +494,15 @@ export const SehatCampsPage: React.FC = () => {
                       </div>
                       <Button type="button" variant="secondary" size="sm" onClick={() => void openFill(c.id)} title="Open & fill / view records">
                         <Eye size={14} className="mr-1" /> Open
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => void downloadCampSheet(c).catch(() => setError('Download failed. Please try again.'))}
+                        title="Download present / absent sheet (Excel)"
+                      >
+                        <Download size={14} />
                       </Button>
                       <Button type="button" variant="secondary" size="sm" onClick={() => openEdit(c)} title="Edit camp setup">
                         <Pencil size={14} />
