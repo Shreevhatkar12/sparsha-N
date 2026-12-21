@@ -4,6 +4,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { AnnouncementPopup } from './AnnouncementPopup';
+import { StickyHScroll } from './StickyHScroll';
 
 // Define the roles based on your Prisma Schema
 type UserRole = 'super_admin' | 'center_admin' | 'supervisor' | 'teacher' | 'staff' | 'volunteer' | 'sehat' | 'student' | 'parent' | 'shareholder' | 'tech_admin' | 'field_supervisor';
@@ -59,6 +60,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles }) 
 
       {/* Unread announcements pop up as an alert the user must acknowledge. */}
       <AnnouncementPopup />
+      <StickyHScroll />
     </div>
   );
 };

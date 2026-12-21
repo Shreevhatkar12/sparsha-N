@@ -203,8 +203,49 @@ export const StudentList: React.FC = () => {
     }
   };
 
-  const handleExport = () => {
-    const dataToExport = rows.map((student) => ({
+  const [exporting, setExporting] = useState(false);
+
+  // Export = ALL pages for the current filters (not only the page on screen).
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const base: StudentListQuery = {
+        limit: 200,
+        ...(searchQuery.trim() ? { search: searchQuery.trim() } : {}),
+        ...(filterPrograms.length ? { programId: filterPrograms.join(',') } : {}),
+        ...(filterStandards.length ? { standard: filterStandards.join(',') } : {}),
+        ...(sortOrder ? { sortOrder } : {}),
+      };
+      if (filterCenterId) base.centerId = filterCenterId;
+      else if (!(isAdmin || isCoordinator) && selectedCenterId) base.centerId = selectedCenterId;
+
+      const all: typeof rows = [];
+      let p = 1;
+      let pages = 1;
+      do {
+        const res = await getStudents({ ...base, page: p });
+        pages = res.totalPages || 1;
+        all.push(
+          ...res.students.map((s) => ({
+            ...s,
+            _programName: s.program?.name ?? s.programId,
+            _centerName: s.center?.name ?? s.centerId,
+            _addedBy: s.createdByUser?.fullName ?? '—',
+            _prevTeacher: '',
+          })),
+        );
+        p += 1;
+      } while (p <= pages);
+      writeExport(all);
+    } catch {
+      setError('Export failed. Please try again.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const writeExport = (list: typeof rows) => {
+    const dataToExport = list.map((student) => ({
       ID: student.id,
       Name: student.fullName,
       'Roll Number': student.rollNumber || '—',
@@ -441,8 +482,8 @@ export const StudentList: React.FC = () => {
       title="Student Directory"
       actions={
         <div className="flex flex-wrap gap-2 w-full md:w-auto">
-          <Button variant="secondary" onClick={handleExport}>
-            <Download size={16} className="mr-2" /> Export XLS
+          <Button variant="secondary" onClick={() => void handleExport()} disabled={exporting}>
+            <Download size={16} className="mr-2" /> {exporting ? 'Exporting…' : 'Export XLS'}
           </Button>
           <Button variant="primary" onClick={() => navigate('/students/new')}>
             <Plus size={16} className="mr-2" /> Add Student
