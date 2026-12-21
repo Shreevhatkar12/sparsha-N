@@ -9,6 +9,33 @@ import prisma from '../lib/prisma.js';
 
 const TEMPLATE = 'Sehat Health Camps';
 
+type StLike = {
+  id: string;
+  fullName: string;
+  standard: string | null;
+  gender: string | null;
+  centerId: string;
+  programId: string;
+  center: { name: string } | null;
+  program: { name: string } | null;
+};
+// Hand-added participants (guests) stored inside a camp, shaped like students.
+function guestsOf(d: Record<string, unknown>): StLike[] {
+  return Object.entries(asObj(d.guests)).map(([id, v]) => {
+    const g = asObj(v);
+    return {
+      id,
+      fullName: String(g.name ?? ''),
+      standard: String(g.standard ?? ''),
+      gender: String(g.gender ?? ''),
+      centerId: String(g.centerId ?? ''),
+      programId: String(g.programId ?? ''),
+      center: { name: String(g.centerName ?? '') },
+      program: { name: String(g.programName ?? '') },
+    };
+  });
+}
+
 const asObj = (v: unknown): Record<string, unknown> =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 
@@ -69,6 +96,7 @@ export async function getHealthCampReport(query: Record<string, unknown>, scopeC
     : [];
 
   type Camp = { date: Date; records: Record<string, unknown> };
+  const guestList: StLike[] = [];
   const camps: Camp[] = [];
   const years = new Set<number>([defaultYear]);
   for (const s of subs) {
@@ -79,16 +107,18 @@ export async function getHealthCampReport(query: Record<string, unknown>, scopeC
     years.add(academicStartYear(date));
     if (academicStartYear(date) !== year) continue;
     camps.push({ date, records: asObj(d.records) });
+    guestList.push(...guestsOf(d));
   }
 
-  const ids = Array.from(new Set(camps.flatMap((c) => Object.keys(c.records))));
+  const ids = Array.from(new Set(camps.flatMap((c) => Object.keys(c.records)))).filter((x) => !x.startsWith('g_'));
   const students = ids.length
     ? await prisma.student.findMany({
         where: { id: { in: ids } },
         select: { id: true, standard: true, gender: true, centerId: true, programId: true, center: { select: { name: true } }, program: { select: { name: true } } },
       })
     : [];
-  const stMap = new Map(students.map((s) => [s.id, s] as const));
+  const stMap = new Map<string, any>(students.map((s) => [s.id, s] as const));
+  for (const g of guestList) stMap.set(g.id, g);
 
   const bucketOf = (d: Date) => (audience === 'parent' ? halfOf(d) : quarterOf(d));
   const labels = audience === 'parent' ? H_LABELS : Q_LABELS;
@@ -186,6 +216,7 @@ export async function getHealthCampTable(query: Record<string, unknown>, scopeCe
     ? await prisma.formSubmission.findMany({ where: { templateId: tpl.id }, select: { id: true, data: true } })
     : [];
 
+  const guestList: StLike[] = [];
   type Raw = { id: string; date: Date; campType: string; hospital: string; audience: string; records: Record<string, unknown> };
   const raws: Raw[] = [];
   const years = new Set<number>([defaultYear]);
@@ -203,17 +234,19 @@ export async function getHealthCampTable(query: Record<string, unknown>, scopeCe
     if (aud && audience !== aud) continue;
     if (fType && campType !== fType) continue;
     if (quarter && quarterOf(date) !== quarter) continue;
+    guestList.push(...guestsOf(d));
     raws.push({ id: s.id, date, campType, hospital: String(d.hospital ?? ''), audience, records: asObj(d.records) });
   }
 
-  const ids = Array.from(new Set(raws.flatMap((c) => Object.keys(c.records))));
+  const ids = Array.from(new Set(raws.flatMap((c) => Object.keys(c.records)))).filter((x) => !x.startsWith('g_'));
   const students = ids.length
     ? await prisma.student.findMany({
         where: { id: { in: ids } },
         select: { id: true, fullName: true, standard: true, gender: true, centerId: true, programId: true, center: { select: { name: true } }, program: { select: { name: true } } },
       })
     : [];
-  const stMap = new Map(students.map((s) => [s.id, s] as const));
+  const stMap = new Map<string, any>(students.map((s) => [s.id, s] as const));
+  for (const g of guestList) stMap.set(g.id, g);
 
   const camps = raws
     .map((c) => {

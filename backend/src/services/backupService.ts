@@ -349,7 +349,7 @@ async function syncHealthCamps() {
   const ids = new Set<string>();
   for (const c of camps) {
     const data = (c.data || {}) as Record<string, any>;
-    if (data.records && typeof data.records === "object") Object.keys(data.records).forEach((k) => ids.add(k));
+    if (data.records && typeof data.records === "object") Object.keys(data.records).forEach((k) => { if (!k.startsWith("g_")) ids.add(k); });
   }
   const studs = ids.size
     ? await prisma.student.findMany({
@@ -357,7 +357,17 @@ async function syncHealthCamps() {
         select: { id: true, center: { select: { name: true } }, program: { select: { name: true } } },
       })
     : [];
-  const studMap = new Map(studs.map((s) => [s.id, s] as const));
+  const studMap = new Map<string, { id: string; center: { name: string } | null; program: { name: string } | null }>(
+    studs.map((s) => [s.id, s] as const),
+  );
+  // hand-added participants stored inside the camp itself
+  for (const c of camps) {
+    const gs = ((c.data || {}) as Record<string, any>).guests;
+    if (!gs || typeof gs !== "object") continue;
+    for (const [gid, g] of Object.entries(gs as Record<string, any>)) {
+      studMap.set(gid, { id: gid, center: { name: String(g?.centerName || "") }, program: { name: String(g?.programName || "") } });
+    }
+  }
 
   const progKey = (name: string): "Swayam" | "Shiksha" | "Sanskar" | null => {
     if (/swayam/i.test(name)) return "Swayam";

@@ -67,6 +67,10 @@ export type CampRosterStudent = {
   rollNumber: string | null;
   standard: string | null;
   center?: { id: string; name: string };
+  gender?: string;
+  guest?: boolean; // added by hand in this camp (not a registered student)
+  programId?: string;
+  programName?: string;
 };
 
 export type CampRosterResponse = {
@@ -86,6 +90,7 @@ export type CampPayload = {
   audience: CampAudience;
   campType: string;
   records?: Record<string, SehatRecord>;
+  guests?: Record<string, { name: string; standard: string; gender: string; centerId: string; programId: string }>;
 };
 
 export type SehatDashboardData = {

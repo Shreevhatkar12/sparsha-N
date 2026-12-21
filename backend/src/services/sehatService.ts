@@ -124,6 +124,56 @@ function parseRecords(raw: unknown): Record<string, SehatRecord> {
   return out;
 }
 
+export type Guest = {
+  name: string;
+  standard: string;
+  gender: string;
+  centerId: string;
+  centerName: string;
+  programId: string;
+  programName: string;
+};
+
+// Participants added by hand in a camp (out-of-center / survey children, other
+// parents…). They live only inside the camp record — they are NOT students, so
+// the Dashboard student totals do not change — but every camp count, report and
+// download includes them.
+async function normalizeGuests(raw: unknown): Promise<Record<string, Guest>> {
+  const src = asObj(raw);
+  const entries = Object.entries(src).filter(([id]) => /^g_[A-Za-z0-9]+$/.test(id));
+  if (entries.length === 0) return {};
+  const [centers, programs] = await Promise.all([
+    prisma.center.findMany({ select: { id: true, name: true } }),
+    prisma.program.findMany({ select: { id: true, name: true } }),
+  ]);
+  const cMap = new Map(centers.map((c) => [c.id, c.name] as const));
+  const pMap = new Map(programs.map((p) => [p.id, p.name] as const));
+  const out: Record<string, Guest> = {};
+  for (const [id, v] of entries) {
+    const g = asObj(v);
+    const name = String(g.name ?? '').trim();
+    const standard = String(g.standard ?? '').trim();
+    const gender = String(g.gender ?? '').trim().toLowerCase();
+    const centerId = String(g.centerId ?? '').trim();
+    const programId = String(g.programId ?? '').trim();
+    if (!name) throw new ValidationError('Name is required for an added participant');
+    if (!standard) throw new ValidationError(`Select the standard for ${name}`);
+    if (!['male', 'female', 'other'].includes(gender)) throw new ValidationError(`Select the gender for ${name}`);
+    if (!cMap.has(centerId)) throw new ValidationError(`Select the area / center for ${name}`);
+    if (!pMap.has(programId)) throw new ValidationError(`Select the program for ${name}`);
+    out[id] = { name, standard, gender, centerId, centerName: cMap.get(centerId)!, programId, programName: pMap.get(programId)! };
+  }
+  return out;
+}
+
+// A guest must always count as a participant, even if nothing else was filled.
+function withGuestRecords(records: Record<string, SehatRecord>, guests: Record<string, Guest>) {
+  const out = { ...records };
+  for (const id of Object.keys(guests)) if (!out[id]) out[id] = { absent: false };
+  for (const id of Object.keys(out)) if (id.startsWith('g_') && !guests[id]) delete out[id];
+  return out;
+}
+
 const participatedCount = (records: Record<string, unknown>): number =>
   Object.values(records).filter((r) => asObj(r).absent !== true).length;
 
@@ -175,7 +225,8 @@ function campRow(id: string, d: Record<string, unknown>, submittedAt: Date) {
 
 export async function createCamp(user: JwtPayload, body: SehatBody) {
   const input = parseCampInput(body);
-  const records = parseRecords(body.records);
+  const guests = await normalizeGuests(body.guests);
+  const records = withGuestRecords(parseRecords(body.records), guests);
   const tpl = await getSehatTemplate(user.userId);
 
   const sub = await prisma.formSubmission.create({
@@ -183,7 +234,7 @@ export async function createCamp(user: JwtPayload, body: SehatBody) {
       templateId: tpl.id,
       centerId: input.centerIds[0], // anchor center (submission needs one)
       submittedBy: user.userId,
-      data: { sehatCamp: true, ...input, records },
+      data: { sehatCamp: true, ...input, records, guests },
     },
   });
   return { id: sub.id };
@@ -208,14 +259,17 @@ export async function updateCamp(user: JwtPayload, id: string, body: SehatBody) 
     campType: body.campType ?? prev.campType,
   };
   const input = parseCampInput(eff);
-  const records =
-    body.records !== undefined ? parseRecords(body.records) : parseRecords(prev.records);
+  const guests = await normalizeGuests(body.guests !== undefined ? body.guests : prev.guests);
+  const records = withGuestRecords(
+    body.records !== undefined ? parseRecords(body.records) : parseRecords(prev.records),
+    guests,
+  );
 
   await prisma.formSubmission.update({
     where: { id: sub.id },
     data: {
       centerId: input.centerIds[0],
-      data: { sehatCamp: true, ...input, records },
+      data: { sehatCamp: true, ...input, records, guests },
     },
   });
   return { id };
@@ -320,13 +374,28 @@ export async function getCampRoster(user: JwtPayload, id: string) {
     prisma.program.findMany({ where: { id: { in: row.programIds } }, select: { id: true, name: true } }),
   ]);
 
+  const guestRows = Object.entries(asObj(d.guests)).map(([gid, v]) => {
+    const g = asObj(v);
+    return {
+      id: gid,
+      fullName: String(g.name ?? ''),
+      rollNumber: null as string | null,
+      standard: String(g.standard ?? ''),
+      gender: String(g.gender ?? ''),
+      guest: true,
+      programId: String(g.programId ?? ''),
+      programName: String(g.programName ?? ''),
+      center: { id: String(g.centerId ?? ''), name: String(g.centerName ?? '') },
+    };
+  });
+
   return {
     camp: {
       ...row,
       centerNames: centers.map((c) => c.name),
       programNames: programs.map((p) => p.name),
     },
-    students,
+    students: [...students, ...guestRows],
     records: asObj(d.records),
   };
 }
