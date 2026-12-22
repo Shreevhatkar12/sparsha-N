@@ -148,7 +148,14 @@ export const StudentRegistration: React.FC = () => {
       setError('Please select gender (Male / Female / Other).');
       return;
     }
-    console.log("SUBMITTING:", formData.standard, formData.aadharNumber);
+    if (!formData.standard) {
+      setError('Please select the Standard / Class.');
+      return;
+    }
+    if (!formData.guardianName.trim()) {
+      setError('Please enter the Guardian Name.');
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -276,9 +283,12 @@ export const StudentRegistration: React.FC = () => {
               )}
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs uppercase tracking-wide text-neutral-600 font-medium">Standard / Class</label>
+              <label className="text-xs uppercase tracking-wide text-neutral-600 font-medium">
+                Standard / Class <span className="text-red-600">*</span>
+              </label>
               <select
                 name="standard"
+                required
                 value={formData.standard}
                 onChange={handleChange}
                 className="flex h-12 md:h-11 w-full rounded-lg border border-neutral-300 bg-white px-4 text-sm"
@@ -313,6 +323,7 @@ export const StudentRegistration: React.FC = () => {
               name="guardianName"
               value={formData.guardianName}
               onChange={handleChange}
+              required
             />
             <div>
               <Input
