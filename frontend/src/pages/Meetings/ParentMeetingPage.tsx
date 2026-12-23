@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { listCenters, listPrograms } from "../../services/centers.service";
 import api from "../../services/api";
 import { useAuthStore } from "../../store/useAuthStore";
+import { MeetingFilterBar, applyMeetingFilters, EMPTY_MEETING_FILTERS, type MeetingFilters } from "../../components/meetings/MeetingFilterBar";
 
 interface Student {
   id: string;
@@ -52,6 +53,7 @@ export function ParentMeetingPage() {
   const [students, setStudents] = useState<Student[]>([]);
   const [att, setAtt] = useState<Record<string, AttRec>>({});
   const [meetings, setMeetings] = useState<any[]>([]);
+  const [mFilters, setMFilters] = useState<MeetingFilters>(EMPTY_MEETING_FILTERS);
   const [loading, setLoading] = useState(false);
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -475,6 +477,32 @@ export function ParentMeetingPage() {
         <div className="p-4 border-b border-neutral-100">
           <h2 className="font-semibold text-neutral-800">All Parent Meetings</h2>
         </div>
+        {(() => {
+          const shown = applyMeetingFilters(meetings, mFilters);
+          let male = 0;
+          let female = 0;
+          let total = 0;
+          for (const m of shown) {
+            const l = m.attendance || [];
+            male += l.filter((a: any) => a.gender === "male").length;
+            female += l.filter((a: any) => a.gender === "female").length;
+            total += l.length;
+          }
+          return (
+            <MeetingFilterBar
+              filters={mFilters}
+              onChange={setMFilters}
+              centers={centers}
+              programs={programs}
+              summary={
+                <>
+                  Meetings: <b>{shown.length}</b> · Parents: Male <b className="text-blue-600">{male}</b> · Female{" "}
+                  <b className="text-pink-600">{female}</b> · Total <b>{total}</b>
+                </>
+              }
+            />
+          );
+        })()}
         {meetings.length === 0 ? (
           <div className="p-8 text-center text-neutral-400">No meetings yet. Create one!</div>
         ) : (
@@ -494,7 +522,7 @@ export function ParentMeetingPage() {
                 </tr>
               </thead>
               <tbody>
-                {meetings.map((m) => {
+                {applyMeetingFilters(meetings, mFilters).map((m) => {
                   const list = m.attendance || [];
                   const male = list.filter((a: any) => a.gender === "male").length;
                   const female = list.filter((a: any) => a.gender === "female").length;

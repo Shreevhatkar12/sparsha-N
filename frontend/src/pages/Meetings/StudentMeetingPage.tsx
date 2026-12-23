@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { listCenters, listPrograms } from "../../services/centers.service";
 import api from "../../services/api";
 import { useAuthStore } from "../../store/useAuthStore";
+import { MeetingFilterBar, applyMeetingFilters, EMPTY_MEETING_FILTERS, type MeetingFilters } from "../../components/meetings/MeetingFilterBar";
 
 interface Student {
   id: string;
@@ -46,6 +47,7 @@ export function StudentMeetingPage() {
   const [success, setSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [meetings, setMeetings] = useState<any[]>([]);
+  const [mFilters, setMFilters] = useState<MeetingFilters>(EMPTY_MEETING_FILTERS);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [savedAttendance, setSavedAttendance] = useState<Record<string, boolean> | null>(null);
@@ -428,6 +430,30 @@ export function StudentMeetingPage() {
         <div className="p-4 border-b border-neutral-100">
           <h2 className="font-semibold text-neutral-800">All Student Meetings</h2>
         </div>
+        {(() => {
+          const shown = applyMeetingFilters(meetings, mFilters);
+          let present = 0;
+          let total = 0;
+          for (const m of shown) {
+            const l = m.attendance || [];
+            present += l.filter((a: any) => a.isPresent).length;
+            total += l.length;
+          }
+          return (
+            <MeetingFilterBar
+              filters={mFilters}
+              onChange={setMFilters}
+              centers={centers}
+              programs={programs}
+              summary={
+                <>
+                  Meetings: <b>{shown.length}</b> · Students present: <b className="text-green-600">{present}</b>
+                  <span className="text-neutral-400"> / {total}</span>
+                </>
+              }
+            />
+          );
+        })()}
         {meetings.length === 0 ? (
           <div className="p-8 text-center text-neutral-400">No meetings yet. Create one!</div>
         ) : (
@@ -445,7 +471,7 @@ export function StudentMeetingPage() {
                 </tr>
               </thead>
               <tbody>
-                {meetings.map((m) => {
+                {applyMeetingFilters(meetings, mFilters).map((m) => {
                   const present = (m.attendance || []).filter((a: any) => a.isPresent).length;
                   const total = (m.attendance || []).length;
                   return (
