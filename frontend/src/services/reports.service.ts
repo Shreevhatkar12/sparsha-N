@@ -32,6 +32,17 @@ export interface SemCompareRow {
   baselineStudents: number;
   endlineStudents: number;
 }
+export interface SemCell {
+  sem: string;
+  grp: string;
+  centerId: string;
+  std: string;
+  subject: string;
+  kind: 'baseline' | 'endline' | string;
+  obt: number;
+  max: number;
+  students: number;
+}
 export interface SemCompareSet {
   all: SemCompareRow[];
   sanskar: SemCompareRow[];
@@ -166,6 +177,8 @@ export interface AdminAnalyticsData {
   gradeByStd: Array<{ standard: string } & Grade5 & { total: number }>;
   avgBySubject: Array<{ name: string; avgPercent: number }>;
   semCompare?: SemCompareData;
+  semCells?: SemCell[];
+  semOptions?: { centers: { id: string; name: string }[]; standards: string[] };
   enrollmentMonthly: Array<{
     monthKey: string;
     label: string;

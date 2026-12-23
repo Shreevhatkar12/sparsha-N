@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, LabelList } from "recharts";
-import type { SemCompareData } from "../../services/reports.service";
+import type { SemCell, SemCompareData } from "../../services/reports.service";
 
 type Group = "all" | "sanskar" | "swayam";
 const GROUPS: Array<{ key: Group; label: string }> = [
@@ -19,14 +19,53 @@ const SEMS: Array<{ key: SemSel; label: string }> = [
   { key: "sem2", label: "Sem 2" },
 ];
 
-export const SemCompare: React.FC<{ data?: SemCompareData }> = ({ data }) => {
+const SUBJECTS = ["English", "Maths", "EVS/Science", "Overall"];
+
+export const SemCompare: React.FC<{
+  data?: SemCompareData;
+  cells?: SemCell[];
+  options?: { centers: { id: string; name: string }[]; standards: string[] };
+}> = ({ data, cells, options }) => {
   const [group, setGroup] = useState<Group>("all");
   const [sem, setSem] = useState<SemSel>("overall");
+  const [centerId, setCenterId] = useState("");
+  const [std, setStd] = useState("");
+  const semCode = sem === "overall" ? "all" : sem === "sem1" ? "1" : "2";
+
+  // Totals are added up from the small cells, so Center / Std can be mixed freely.
+  const computed = useMemo(() => {
+    if (!cells) return null;
+    return SUBJECTS.map((sj) => {
+      const acc = { baseline: { obt: 0, max: 0, n: 0 }, endline: { obt: 0, max: 0, n: 0 } } as Record<string, { obt: number; max: number; n: number }>;
+      for (const c of cells) {
+        if (c.sem !== semCode || c.grp !== group || c.subject !== sj) continue;
+        if (centerId && c.centerId !== centerId) continue;
+        if (std && c.std !== std) continue;
+        const a = acc[c.kind];
+        if (!a) continue;
+        a.obt += c.obt;
+        a.max += c.max;
+        a.n += c.students;
+      }
+      const pct = (a: { obt: number; max: number }) => (a.max > 0 ? Math.round((a.obt / a.max) * 1000) / 10 : null);
+      const bp = pct(acc.baseline);
+      const ep = pct(acc.endline);
+      return {
+        subject: sj,
+        baseline: bp,
+        endline: ep,
+        improvement: bp !== null && ep !== null ? Math.round((ep - bp) * 10) / 10 : null,
+        baselineStudents: acc.baseline.n,
+        endlineStudents: acc.endline.n,
+      };
+    });
+  }, [cells, semCode, group, centerId, std]);
+
   const set = sem === "overall" ? data : data?.[sem];
   const title =
     sem === "overall" ? "Sem Baseline vs Sem Endline (Sem 1 + Sem 2)" : `Sem ${sem === "sem1" ? 1 : 2} Baseline vs Sem ${sem === "sem1" ? 1 : 2} Endline`;
   const [view, setView] = useState<"graph" | "table">("graph");
-  const rows = set?.[group] ?? [];
+  const rows = computed ?? set?.[group] ?? [];
   const hasData = rows.some((r) => r.baseline !== null || r.endline !== null);
   const chart = rows.map((r) => ({ subject: r.subject, Baseline: r.baseline ?? 0, Endline: r.endline ?? 0 }));
   const pill = (active: boolean) =>
@@ -40,6 +79,30 @@ export const SemCompare: React.FC<{ data?: SemCompareData }> = ({ data }) => {
           <p className="mt-1 text-[11px] font-medium text-neutral-400">Average % per subject — full academic year (June to May), not limited to the selected month</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {options && cells && (
+            <>
+              <select
+                value={centerId}
+                onChange={(e) => setCenterId(e.target.value)}
+                className="h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs font-medium text-neutral-700"
+              >
+                <option value="">All centers</option>
+                {options.centers.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+              <select
+                value={std}
+                onChange={(e) => setStd(e.target.value)}
+                className="h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs font-medium text-neutral-700"
+              >
+                <option value="">All std</option>
+                {options.standards.map((x) => (
+                  <option key={x} value={x}>{x}</option>
+                ))}
+              </select>
+            </>
+          )}
           <div className="inline-flex overflow-hidden rounded-lg border border-neutral-200">
             {SEMS.map((x) => (
               <button key={x.key} type="button" className={pill(sem === x.key)} onClick={() => setSem(x.key)}>

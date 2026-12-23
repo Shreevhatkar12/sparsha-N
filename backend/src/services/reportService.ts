@@ -1875,6 +1875,16 @@ export async function getAdminAnalytics(user: JwtPayload, query: any) {
     }))
     .sort((a, b) => a.centerName.localeCompare(b.centerName));
 
+  const stdRank = (x: string) => {
+    const n = x.toLowerCase();
+    if (n.includes("jr")) return 0;
+    if (n.includes("sr")) return 1;
+    if (n === "kg") return 1.5;
+    const m = n.match(/\d+/);
+    return m ? 2 + Number(m[0]) : 99;
+  };
+  const sortStdNames = (a: string[]) => a.sort((x, y) => stdRank(x) - stdRank(y) || x.localeCompare(y));
+
   // ---- Sem Baseline vs Sem Endline comparison (honours all filters) ----
   const semProgs = await prisma.program.findMany({ select: { id: true, name: true } });
   const progGroup = new Map<string, "sanskar" | "swayam">();
@@ -1893,6 +1903,9 @@ export async function getAdminAnalytics(user: JwtPayload, query: any) {
   type SemAcc = { obt: number; max: number; sids: Set<string> };
   const semAcc = new Map<string, SemAcc>();
   const semKey = (g: string, s: string, k: string) => `${g}|${s}|${k}`;
+  // fine-grained cells so the card can filter by Center and Std in the browser
+  type SemCell = { sem: string; grp: string; centerId: string; std: string; subject: string; kind: string; obt: number; max: number; sids: Set<string> };
+  const semCells = new Map<string, SemCell>();
   for (const sc of effScores) {
     if (sc.isAbsent || sc.marks === null) continue;
     const t = sc.exam?.examType || "";
@@ -1911,6 +1924,20 @@ export async function getAdminAnalytics(user: JwtPayload, query: any) {
     const groups = grp ? ["all", grp] : ["all"];
     // "all" = both semesters together; "s1"/"s2" = only that semester's baseline+endline
     const keys = semNo === "1" || semNo === "2" ? [...groups, ...groups.map((x) => `s${semNo}:${x}`)] : groups;
+    const stdName = (st.standard || "").trim();
+    const cellSems = semNo === "1" || semNo === "2" ? ["all", semNo] : ["all"];
+    for (const sm of cellSems) {
+      for (const gp of groups) {
+        for (const sj of subj ? ["Overall", subj] : ["Overall"]) {
+          const ck = `${sm}|${gp}|${st.centerId}|${stdName}|${sj}|${kind}`;
+          const c = semCells.get(ck) ?? { sem: sm, grp: gp, centerId: st.centerId, std: stdName, subject: sj, kind, obt: 0, max: 0, sids: new Set<string>() };
+          c.obt += Number(sc.marks);
+          c.max += max;
+          c.sids.add(sc.studentId);
+          semCells.set(ck, c);
+        }
+      }
+    }
     for (const g of keys) {
       for (const sj of subj ? ["Overall", subj] : ["Overall"]) {
         const k = semKey(g, sj, kind);
@@ -1943,6 +1970,23 @@ export async function getAdminAnalytics(user: JwtPayload, query: any) {
     swayam: semRows(`${pre}swayam`),
   });
   const semCompare = { ...semSet(""), sem1: semSet("s1:"), sem2: semSet("s2:") };
+  const semCellList = Array.from(semCells.values()).map((c) => ({
+    sem: c.sem,
+    grp: c.grp,
+    centerId: c.centerId,
+    std: c.std,
+    subject: c.subject,
+    kind: c.kind,
+    obt: c.obt,
+    max: c.max,
+    students: c.sids.size,
+  }));
+  const semOptions = {
+    centers: Array.from(new Set(semCellList.map((c) => c.centerId)))
+      .map((id) => ({ id, name: centerName.get(id) ?? "—" }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    standards: sortStdNames(Array.from(new Set(semCellList.map((c) => c.std).filter(Boolean)))),
+  };
 
   return {
     scope: isSuper ? "all" : "centers",
@@ -1956,6 +2000,8 @@ export async function getAdminAnalytics(user: JwtPayload, query: any) {
     gradeByStd,
     avgBySubject,
     semCompare,
+    semCells: semCellList,
+    semOptions,
     enrollmentMonthly,
     activitiesMonthly,
     centerComparison,
