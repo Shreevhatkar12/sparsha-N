@@ -33,15 +33,19 @@ export interface SemCompareRow {
   endlineStudents: number;
 }
 export interface SemCell {
-  sem: string;
-  grp: string;
+  exam: string; // 1b / 1e / 2b / 2e (Sem 1/2 Baseline/Endline), xb / xe = no number
+  grp: string; // sanskar | swayam | other
   centerId: string;
   std: string;
   subject: string;
-  kind: 'baseline' | 'endline' | string;
   obt: number;
   max: number;
   students: number;
+  A: number;
+  B: number;
+  C: number;
+  D: number;
+  E: number;
 }
 export interface SemCompareSet {
   all: SemCompareRow[];

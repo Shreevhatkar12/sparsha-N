@@ -1904,8 +1904,8 @@ export async function getAdminAnalytics(user: JwtPayload, query: any) {
   const semAcc = new Map<string, SemAcc>();
   const semKey = (g: string, s: string, k: string) => `${g}|${s}|${k}`;
   // fine-grained cells so the card can filter by Center and Std in the browser
-  type SemCell = { sem: string; grp: string; centerId: string; std: string; subject: string; kind: string; obt: number; max: number; sids: Set<string> };
-  const semCells = new Map<string, SemCell>();
+  type PerStudent = { examCode: string; subject: string; grp: string; centerId: string; std: string; obt: number; max: number };
+  const perStudent = new Map<string, PerStudent>();
   for (const sc of effScores) {
     if (sc.isAbsent || sc.marks === null) continue;
     const t = sc.exam?.examType || "";
@@ -1924,19 +1924,15 @@ export async function getAdminAnalytics(user: JwtPayload, query: any) {
     const groups = grp ? ["all", grp] : ["all"];
     // "all" = both semesters together; "s1"/"s2" = only that semester's baseline+endline
     const keys = semNo === "1" || semNo === "2" ? [...groups, ...groups.map((x) => `s${semNo}:${x}`)] : groups;
-    const stdName = (st.standard || "").trim();
-    const cellSems = semNo === "1" || semNo === "2" ? ["all", semNo] : ["all"];
-    for (const sm of cellSems) {
-      for (const gp of groups) {
-        for (const sj of subj ? ["Overall", subj] : ["Overall"]) {
-          const ck = `${sm}|${gp}|${st.centerId}|${stdName}|${sj}|${kind}`;
-          const c = semCells.get(ck) ?? { sem: sm, grp: gp, centerId: st.centerId, std: stdName, subject: sj, kind, obt: 0, max: 0, sids: new Set<string>() };
-          c.obt += Number(sc.marks);
-          c.max += max;
-          c.sids.add(sc.studentId);
-          semCells.set(ck, c);
-        }
-      }
+    // one running total per (student, exam, subject) — used for the cells below
+    const examCode = `${semNo === "1" || semNo === "2" ? semNo : "x"}${kind === "baseline" ? "b" : "e"}`;
+    const grpName = grp ?? "other";
+    for (const sj of subj ? ["Overall", subj] : ["Overall"]) {
+      const pk = `${sc.studentId}|${examCode}|${sj}`;
+      const cur = perStudent.get(pk) ?? { examCode, subject: sj, grp: grpName, centerId: st.centerId, std: (st.standard || "").trim(), obt: 0, max: 0 };
+      cur.obt += Number(sc.marks);
+      cur.max += max;
+      perStudent.set(pk, cur);
     }
     for (const g of keys) {
       for (const sj of subj ? ["Overall", subj] : ["Overall"]) {
@@ -1970,17 +1966,21 @@ export async function getAdminAnalytics(user: JwtPayload, query: any) {
     swayam: semRows(`${pre}swayam`),
   });
   const semCompare = { ...semSet(""), sem1: semSet("s1:"), sem2: semSet("s2:") };
-  const semCellList = Array.from(semCells.values()).map((c) => ({
-    sem: c.sem,
-    grp: c.grp,
-    centerId: c.centerId,
-    std: c.std,
-    subject: c.subject,
-    kind: c.kind,
-    obt: c.obt,
-    max: c.max,
-    students: c.sids.size,
-  }));
+  // A / B / C / D / E by percentage (same bands as the Exams screen)
+  const gradeOfPct = (p: number) => (p >= 80 ? "A" : p >= 60 ? "B" : p >= 50 ? "C" : p >= 40 ? "D" : "E");
+  type CellAgg = { exam: string; grp: string; centerId: string; std: string; subject: string; obt: number; max: number; students: number; A: number; B: number; C: number; D: number; E: number };
+  const cellMap = new Map<string, CellAgg>();
+  for (const r of perStudent.values()) {
+    if (r.max <= 0) continue;
+    const ck = `${r.examCode}|${r.grp}|${r.centerId}|${r.std}|${r.subject}`;
+    const c = cellMap.get(ck) ?? { exam: r.examCode, grp: r.grp, centerId: r.centerId, std: r.std, subject: r.subject, obt: 0, max: 0, students: 0, A: 0, B: 0, C: 0, D: 0, E: 0 };
+    c.obt += r.obt;
+    c.max += r.max;
+    c.students += 1;
+    c[gradeOfPct((r.obt / r.max) * 100) as "A" | "B" | "C" | "D" | "E"] += 1;
+    cellMap.set(ck, c);
+  }
+  const semCellList = Array.from(cellMap.values());
   const semOptions = {
     centers: Array.from(new Set(semCellList.map((c) => c.centerId)))
       .map((id) => ({ id, name: centerName.get(id) ?? "—" }))
