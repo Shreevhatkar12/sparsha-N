@@ -187,6 +187,17 @@ export const SehatCampsPage: React.FC = () => {
     }
   };
 
+  // Unsaved entries are also kept in this browser, so nothing is lost if a save fails.
+  const draftKey = (id: string) => `sehat-draft-${id}`;
+  const readDraft = (id: string): Record<string, SehatRecord> | null => {
+    try {
+      const raw = localStorage.getItem(draftKey(id));
+      return raw ? (JSON.parse(raw) as Record<string, SehatRecord>) : null;
+    } catch {
+      return null;
+    }
+  };
+
   const openFill = async (id: string) => {
     setFillLoading(true);
     setError(null);
@@ -194,7 +205,13 @@ export const SehatCampsPage: React.FC = () => {
     try {
       const res = await getSehatCampRoster(id);
       setRoster(res);
-      setRecords(res.records || {});
+      const saved = res.records || {};
+      const draft = readDraft(id);
+      if (draft && JSON.stringify(draft) !== JSON.stringify(saved) && window.confirm('Unsaved entries from last time were found in this browser. Restore them?')) {
+        setRecords({ ...saved, ...draft });
+      } else {
+        setRecords(saved);
+      }
       setStdFilter([]);
       setCenterFilter([]);
       setSearch('');
@@ -314,6 +331,20 @@ export const SehatCampsPage: React.FC = () => {
     });
   };
 
+  // keep a copy of what is being typed (only while a camp is open)
+  useEffect(() => {
+    if (mode !== 'fill' || !roster) return;
+    const t = setTimeout(() => {
+      try {
+        localStorage.setItem(draftKey(roster.camp.id), JSON.stringify(records));
+      } catch {
+        /* storage full / blocked — ignore */
+      }
+    }, 800);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [records, mode, roster]);
+
   const saveRecords = async () => {
     if (!roster) return;
     setSavingRecords(true);
@@ -331,10 +362,20 @@ export const SehatCampsPage: React.FC = () => {
         };
       }
       await updateSehatCamp(roster.camp.id, { records, guests });
+      try {
+        localStorage.removeItem(draftKey(roster.camp.id));
+      } catch {
+        /* ignore */
+      }
       await loadList();
       await openFill(roster.camp.id);
-    } catch {
-      setError('Failed to save records.');
+      window.alert('Saved successfully.');
+    } catch (e) {
+      const err = e as { response?: { status?: number; data?: { message?: string; error?: string } } };
+      const why = err.response?.data?.message || err.response?.data?.error || (err.response?.status ? `error ${err.response.status}` : 'no connection');
+      const msg = `NOT SAVED (${why}). Your entries are still on this screen — please press Save again.`;
+      setError(msg);
+      window.alert(msg);
     } finally {
       setSavingRecords(false);
     }
