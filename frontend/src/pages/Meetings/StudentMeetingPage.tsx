@@ -445,6 +445,7 @@ export function StudentMeetingPage() {
               onChange={setMFilters}
               centers={centers}
               programs={programs}
+              meetings={meetings}
               summary={
                 <>
                   Meetings: <b>{shown.length}</b> · Students present: <b className="text-green-600">{present}</b>
@@ -466,6 +467,7 @@ export function StudentMeetingPage() {
                   <th className="py-3 px-4 text-left font-medium text-neutral-600">Program</th>
                   <th className="py-3 px-4 text-left font-medium text-neutral-600">Standard</th>
                   <th className="py-3 px-4 text-left font-medium text-neutral-600">Topic</th>
+                  <th className="py-3 px-4 text-left font-medium text-neutral-600">Teacher</th>
                   <th className="py-3 px-4 text-center font-medium text-neutral-600">Present</th>
                   <th className="py-3 px-4 text-center font-medium text-neutral-600">Actions</th>
                 </tr>
@@ -481,6 +483,7 @@ export function StudentMeetingPage() {
                       <td className="py-2 px-4">{m.program?.name || "—"}</td>
                       <td className="py-2 px-4">{m.standard}</td>
                       <td className="py-2 px-4">{m.topic}</td>
+                      <td className="py-2 px-4">{m.createdByUser?.fullName || "—"}</td>
                       <td className="py-2 px-4 text-center">
                         {present}
                         <span className="text-neutral-400">/{total}</span>

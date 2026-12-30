@@ -494,6 +494,7 @@ export function ParentMeetingPage() {
               onChange={setMFilters}
               centers={centers}
               programs={programs}
+              meetings={meetings}
               summary={
                 <>
                   Meetings: <b>{shown.length}</b> · Parents: Male <b className="text-blue-600">{male}</b> · Female{" "}
@@ -515,6 +516,7 @@ export function ParentMeetingPage() {
                   <th className="py-3 px-4 text-left font-medium text-neutral-600">Program</th>
                   <th className="py-3 px-4 text-left font-medium text-neutral-600">Standard</th>
                   <th className="py-3 px-4 text-left font-medium text-neutral-600">Topic</th>
+                  <th className="py-3 px-4 text-left font-medium text-neutral-600">Teacher</th>
                   <th className="py-3 px-4 text-center font-medium text-neutral-600">Male</th>
                   <th className="py-3 px-4 text-center font-medium text-neutral-600">Female</th>
                   <th className="py-3 px-4 text-center font-medium text-neutral-600">Total</th>
@@ -533,6 +535,7 @@ export function ParentMeetingPage() {
                       <td className="py-2 px-4">{m.program?.name || "—"}</td>
                       <td className="py-2 px-4">{m.standard}</td>
                       <td className="py-2 px-4">{m.topic}</td>
+                      <td className="py-2 px-4">{m.createdByUser?.fullName || "—"}</td>
                       <td className="py-2 px-4 text-center text-blue-600 font-medium">{male}</td>
                       <td className="py-2 px-4 text-center text-pink-600 font-medium">{female}</td>
                       <td className="py-2 px-4 text-center font-semibold">{list.length}</td>
